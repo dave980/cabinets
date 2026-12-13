@@ -1,0 +1,13 @@
+{
+    "autodeskProduct": "Fusion",
+    "type": "addin",
+    "id": "7c1e2f4a-cab1-4e7b-9d4b-0d3c2b1a9f8e",
+    "author": "dave980",
+    "description": {
+        "": "Cabinets panel on the Solid tab: buttons for the base cabinet, upper cabinet and door builders"
+    },
+    "version": "1.0.0",
+    "runOnStartup": true,
+    "supportedOS": "windows|mac",
+    "editEnabled": true
+}

@@ -2,7 +2,11 @@
 
 Fusion scripts for garage cabinets. Each script is in its own folder, the way Fusion expects.
 
-**To install any of them:** in Fusion go to **Utilities → Scripts and Add-Ins → "+" → Link an existing script**, choose the script's folder (`BaseCabinetBuilder`, `UpperCabinetBuilder` or `DoorBuilder`), then **Run**. Each run makes a new design and doesn't touch open ones.
+**Toolbar buttons (recommended):** install the `CabinetTools` add-in once. In Fusion press **Shift+S** (Scripts and Add-Ins), go to the **Add-Ins** tab, click **"+"**, and link the `CabinetTools` folder in this repo. Tick **Run on Startup** and click **Run**. A **Cabinets** panel appears on the Design workspace's **Solid** tab with three buttons: **Base Cabinet**, **Upper Cabinet** and **Door / Drawer Front**. The buttons run the scripts straight from this repo, so a `git pull` updates them. Keep `CabinetTools` inside the repo, next to the script folders.
+
+**Or run a script directly:** **Shift+S → Scripts tab → "+" → Link an existing script**, choose the script's folder (`BaseCabinetBuilder`, `UpperCabinetBuilder` or `DoorBuilder`), then **Run**.
+
+Each run makes a new design and doesn't touch open ones.
 
 ## BaseCabinetBuilder
 
