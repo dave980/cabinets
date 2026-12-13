@@ -13,6 +13,13 @@ Builds a parametric base cabinet with any number of drawers at any heights.
 - **Carcass:** sides with kick notch, bottom, kick plate, back (`BasePlyThin`), top and bottom rear mount rails, front rail, top rails, top with overhang.
 - **Drawers:** box sides, front, back, bottom set in a groove, full-overlay door.
 - **Slide holes:** pilot holes in both carcass sides and both drawer sides, centred on each drawer box.
+- **Confirmat holes (7 × 50 mm):** a 7 mm clearance hole with a 10 mm, 90° countersink through the face panel, and a 5 mm pilot about 36 mm deep into the edge of the mating panel.
+  - Through each side into the bottom, kick plate, back, both rear mount rails, the front rail and both top rails.
+  - Down through the floor into the kick plate, and up from under the floor into the back and the bottom rear rail.
+  - Screws sit `ConfirmatEdgeInset` (2") from the ends of a joint and no more than `ConfirmatMaxSpacing` (8") apart. Narrow parts get two screws, or one if under 3".
+  - Sizes are parameters (`ConfirmatLength`, `ConfirmatShankHole`, `ConfirmatPilot`, `ConfirmatHeadDia`). The number of screws in a joint is set when the script runs.
+  - If `BasePlyThin` is under ½", the back gets no confirmats.
+  - The top isn't drilled. Fasten it from below through the top rails.
 - **Checks:** stops with a message if a drawer box would be too short for the slides, or the cabinet too shallow or narrow.
 
 Width, depth, height, ply thickness, slide specs, gaps and each `DrawerNWeight` can be changed afterwards in **Modify → Change Parameters**. To change the number of drawers, run it again.
