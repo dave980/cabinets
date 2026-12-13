@@ -124,3 +124,7 @@ Holes:
 Every piece is its own component for cut lists. Sizes (`FrontWidth`, `Front1Height`, `FrontThick`, `StileWidth`, `RailWidth`, `PullCC`, `HingeFromEnd`, ...) are User Parameters.
 
 To match BaseCabinetBuilder: drawer front width = `BaseWidth`, height = `SectionNOpening - DoorGap`. For two-door sections, door width = `BaseWidth / 2 - DoorGap / 2`.
+
+## CNC
+
+The plan for laying parts out on sheets and machining both faces is in [`docs/cnc-plan.md`](docs/cnc-plan.md). It has a few decisions to settle before the exporter is built.
