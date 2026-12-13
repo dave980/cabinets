@@ -45,6 +45,16 @@ Width, depth, height, ply thickness, slide, hinge and shelf-pin specs, gaps and 
 
 Layout: X = width (left side at X=0), Y = depth (carcass front at Y=0), Z = height (floor at Z=0). Doors sit in front of Y=0.
 
+## Hardware lists
+
+At the end of every run, all three scripts list the hardware that cabinet or set of fronts needs. The list shows in the message box and is saved as a CSV in **Documents\Cabinet Hardware Lists**, named after the cabinet and the date. It covers:
+
+- **Base cabinet:** confirmat screws, drawer slides (pairs) and slide screws, hinges, mounting plates and their screws, shelf pins, pulls or knobs, screws up through the top rails, and wall screws into the studs.
+- **Upper cabinet:** the same, without slides or top-rail screws.
+- **Doors / drawer fronts:** pulls or knobs with machine screws sized to the front's thickness, plus hinges, plates and screws for doors.
+
+The counts match what the script drilled. Wall screws are an estimate (one per stud per rail, assuming 16" stud spacing).
+
 ## UpperCabinetBuilder
 
 Builds a parametric upper (wall) cabinet with the same construction as the base cabinets.

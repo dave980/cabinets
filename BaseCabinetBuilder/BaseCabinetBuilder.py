@@ -715,8 +715,9 @@ def run(_context: str):
         (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges'),
         (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf'),
         (n_drawers + n_leaves, 'Pulls or knobs', 'one per drawer front and door; holes are not drilled here'),
-        (top_rail_screws, '#8 x 1-1/4" screws',
-         'up through the top rails into the top' if TOP else 'up through the top rails into the countertop'),
+        (top_rail_screws, '#8 x 1" screws' if TOP else '#8 x 1-1/4" screws',
+         'up through the top rails into the top' if TOP
+         else 'up through the top rails into the countertop - check the length suits your countertop'),
         (2 * studs, '#10 x 3" cabinet screws', f'through the two rear rails into the wall studs ({studs} per rail, estimate)'),
     ]
     if BACK and not back_ok:
