@@ -106,6 +106,7 @@ def run(_context: str):
     m.WIDTH, m.HEIGHT, m.DEPTH = WIDTH, HEIGHT, DEPTH
     m.TOP, m.BACK = TOP, BACK
     m.SHELF = False
+    m.NAME = 'Sink base'
     msg = m.run('')
     msg = 'Sink base: false front over doors, no shelf.\n\n' + (msg or '')
     print(msg)

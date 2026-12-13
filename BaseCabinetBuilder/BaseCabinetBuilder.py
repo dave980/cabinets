@@ -66,6 +66,7 @@ MIN_FALSE_OPENING = 3          # inches
 SHELF = True                   # adjustable shelf in door sections
 BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
 BLIND_DOOR_WIDTH = 18          # blind corner: width of the one door, on the open side (inches)
+NAME = None                    # cabinet name for the hardware list title (set by the sink/corner scripts)
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
 A_CM = 127.0
@@ -764,7 +765,7 @@ def run(_context: str):
     ]
     if BACK and not back_ok:
         rows.append((math.ceil(2 * (WIDTH + HEIGHT) / 6), '#6 x 1" screws or 1" brad nails', 'back panel, about 6" apart'))
-    kind_name = 'Blind corner base' if BLIND else 'Base cabinet'
+    kind_name = NAME or ('Blind corner base' if BLIND else 'Base cabinet')
     title = f'{kind_name} {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d - {SECTIONS}'
     hw_text, hw_path = hardware_list(title, rows)
     msg += '\n\nHARDWARE\n' + hw_text + (f'\n\nSaved to:\n{hw_path}' if hw_path else '')
