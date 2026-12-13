@@ -238,6 +238,39 @@ def fmt(x):
     return ('%.4f' % x).rstrip('0').rstrip('.')
 
 
+def frac(inches, denom=16):
+    """19.625 -> '19 5/8"'"""
+    n = round(inches * denom)
+    whole, rem = divmod(n, denom)
+    if rem == 0:
+        return f'{whole}"'
+    g = math.gcd(rem, denom)
+    return (f'{whole} ' if whole else '') + f'{rem // g}/{denom // g}"'
+
+
+def hardware_list(title, rows):
+    """rows: (qty, item, note). Saves a CSV to Documents/Cabinet Hardware Lists and
+    returns (text for the message box, path or None)."""
+    import csv, datetime, os, re
+    rows = [r for r in rows if r[0]]
+    text = '\n'.join(f'{q:>5}  {item}' + (f'   - {note}' if note else '') for q, item, note in rows)
+    path = None
+    try:
+        folder = os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet Hardware Lists')
+        os.makedirs(folder, exist_ok=True)
+        safe = re.sub(r'[^A-Za-z0-9 ._-]+', ' ', title)
+        safe = re.sub(r'\s+', ' ', safe).strip()
+        path = os.path.join(folder, f'{safe} {datetime.datetime.now():%Y-%m-%d %H%M}.csv')
+        with open(path, 'w', newline='', encoding='utf-8') as f:
+            w = csv.writer(f)
+            w.writerow([title])
+            w.writerow(['Qty', 'Item', 'Notes'])
+            w.writerows(rows)
+    except OSError:
+        path = None
+    return text, path
+
+
 def ask(ui):
     global WIDTH, HEIGHT
     v, cancelled = ui.inputBox(f'Cabinet width in inches.\nDoors: one up to {DOOR_SPLIT_WIDTH}", two above that.',
@@ -400,7 +433,9 @@ def run(_context: str):
     rows = int((b.ev('InnerHeight') - 2 * b.ev('ShelfPinEndInset')) // b.ev('ShelfPinSpacing')) + 1
     nshelves = 2 if b.ev('InnerHeight') >= 32 * inch else 1
     shelf_note = 'no shelf (too short for pin holes)'
+    n_shelves = 0
     if rows >= 3:
+        n_shelves = nshelves
         occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
         scomp = occ.component
         scomp.name = 'Shelves'
@@ -425,6 +460,29 @@ def run(_context: str):
            f'{len(leaves)} door{"s" if len(leaves) > 1 else ""}, {len(hz)} hinges per door, {shelf_note}.\n'
            f'{screws} confirmat screw holes'
            + ('' if back_ok else ' (back is too thin for confirmats - fasten it with screws or nails)'))
+
+    # ---------- hardware list ----------
+    n_leaves = len(leaves)
+    n_hinges = n_leaves * len(hz)
+    euro = abs(b.ev('HingePlateHoleDia') - 0.5) < 0.01          # 5 mm holes -> Euro screws
+    studs = max(1, int(WIDTH // 16) + 1)
+    hw = [
+        (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery; use a confirmat step drill if re-drilling'),
+        (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
+         f'{n_leaves} door{"s" if n_leaves != 1 else ""}'),
+        (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge'),
+        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm' if euro else '#6 x 5/8" flat-head screws',
+         'hinge mounting plates, 2 each'),
+        (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges'),
+        (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf'),
+        (n_leaves, 'Pulls or knobs', 'one per door; holes are not drilled here'),
+        (2 * studs, '#10 x 3" cabinet screws', f'through the two hanging rails into the wall studs ({studs} per rail, estimate)'),
+    ]
+    if not back_ok:
+        hw.append((math.ceil(2 * (WIDTH + HEIGHT) / 6), '#6 x 1" screws or 1" brad nails', 'back panel, about 6" apart'))
+    title = f'Upper cabinet {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d'
+    hw_text, hw_path = hardware_list(title, hw)
+    msg += '\n\nHARDWARE\n' + hw_text + (f'\n\nSaved to:\n{hw_path}' if hw_path else '')
     print(msg)
     if PROMPT:
         ui.messageBox(msg, 'Upper Cabinet Builder')

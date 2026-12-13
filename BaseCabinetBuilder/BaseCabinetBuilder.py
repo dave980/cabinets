@@ -284,6 +284,39 @@ def fmt(x):
     return ('%.4f' % x).rstrip('0').rstrip('.')
 
 
+def frac(inches, denom=16):
+    """19.625 -> '19 5/8"'"""
+    n = round(inches * denom)
+    whole, rem = divmod(n, denom)
+    if rem == 0:
+        return f'{whole}"'
+    g = math.gcd(rem, denom)
+    return (f'{whole} ' if whole else '') + f'{rem // g}/{denom // g}"'
+
+
+def hardware_list(title, rows):
+    """rows: (qty, item, note). Saves a CSV to Documents/Cabinet Hardware Lists and
+    returns (text for the message box, path or None)."""
+    import csv, datetime, os, re
+    rows = [r for r in rows if r[0]]
+    text = '\n'.join(f'{q:>5}  {item}' + (f'   - {note}' if note else '') for q, item, note in rows)
+    path = None
+    try:
+        folder = os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet Hardware Lists')
+        os.makedirs(folder, exist_ok=True)
+        safe = re.sub(r'[^A-Za-z0-9 ._-]+', ' ', title)
+        safe = re.sub(r'\s+', ' ', safe).strip()
+        path = os.path.join(folder, f'{safe} {datetime.datetime.now():%Y-%m-%d %H%M}.csv')
+        with open(path, 'w', newline='', encoding='utf-8') as f:
+            w = csv.writer(f)
+            w.writerow([title])
+            w.writerow(['Qty', 'Item', 'Notes'])
+            w.writerows(rows)
+    except OSError:
+        path = None
+    return text, path
+
+
 def ask(ui):
     """Ask for everything up front. Returns False if the user cancels."""
     global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK
@@ -570,6 +603,7 @@ def run(_context: str):
     t, gd = 'BasePlyThick', 'DrawerGrooveDepth'
     summary = []
     two_doors = WIDTH > DOOR_SPLIT_WIDTH
+    n_drawers = n_leaves = n_hinges = n_shelves = 0          # for the hardware list
     for i, (kind, _) in enumerate(secs, 1):
         start = b.tl.count
         occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
@@ -605,6 +639,7 @@ def run(_context: str):
             b.holes(left, left_b, f'Slide holes D{i}', ch, 'BasePlyThick - SlidePilotDepth', 'SlidePilotDepth')
             b.holes(right, right_b, f'Slide holes D{i}', ch, 'BaseWidth - BasePlyThick', 'SlidePilotDepth')
             summary.append(f'{i}: drawer, opening {b.ev(O) / inch:.3f}", box {b.ev(bh) / inch:.3f}" tall')
+            n_drawers += 1
             b.group(start, f'Drawer {i}')
             continue
 
@@ -619,6 +654,8 @@ def run(_context: str):
         hz = [f'{dz0} + HingeFromEnd', f'{dz0} + {dh} - HingeFromEnd']
         if b.ev(dh) > 40 * inch:
             hz.insert(1, f'{dz0} + {dh} / 2')
+        n_leaves += len(leaves)
+        n_hinges += len(leaves) * len(hz)
         for tag, x0, dx, side in leaves:
             name = f'S{i} Door {tag}'.strip()
             dc, db = b.part(sc, name, x0, dx, '-BasePlyThick', 'BasePlyThick', dz0, dh)
@@ -649,6 +686,7 @@ def run(_context: str):
             b.part(sc, f'S{i} Shelf', 'BasePlyThick + ShelfClear', 'BaseWidth - 2 * ( BasePlyThick + ShelfClear )',
                    'ShelfFrontSetback', f'{rail_y} - ShelfRearClear - ShelfFrontSetback', rest_z, 'BasePlyThick')
             shelf = f', shelf on {rows} rows of pin holes'
+            n_shelves += 1
         summary.append(f'{i}: {len(leaves)} door{"s" if len(leaves) > 1 else ""}, '
                        f'opening {b.ev(O) / inch:.3f}", {len(hz)} hinges per door{shelf}')
         b.group(start, f'Door Section {i}')
@@ -659,6 +697,33 @@ def run(_context: str):
            + f'\n{screws} confirmat screw holes'
            + ('' if back_ok or not BACK else ' (back is too thin for confirmats - fasten it with screws or nails)')
            + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.')
+
+    # ---------- hardware list ----------
+    euro = abs(b.ev('HingePlateHoleDia') - 0.5) < 0.01          # 5 mm holes -> Euro screws
+    studs = max(1, int(WIDTH // 16) + 1)
+    top_rail_screws = 2 * max(2, math.ceil(WIDTH / 8))
+    rows = [
+        (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery; use a confirmat step drill if re-drilling'),
+        (n_drawers, f'Drawer slides, side mount, full extension, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
+         'one pair per drawer'),
+        (n_drawers * 12, '#6 x 5/8" pan-head screws', 'drawer slides: 6 into the carcass and 6 into the box per drawer'),
+        (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
+         f'{n_leaves} door{"s" if n_leaves != 1 else ""}'),
+        (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge'),
+        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm' if euro else '#6 x 5/8" flat-head screws',
+         'hinge mounting plates, 2 each'),
+        (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges'),
+        (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf'),
+        (n_drawers + n_leaves, 'Pulls or knobs', 'one per drawer front and door; holes are not drilled here'),
+        (top_rail_screws, '#8 x 1-1/4" screws',
+         'up through the top rails into the top' if TOP else 'up through the top rails into the countertop'),
+        (2 * studs, '#10 x 3" cabinet screws', f'through the two rear rails into the wall studs ({studs} per rail, estimate)'),
+    ]
+    if BACK and not back_ok:
+        rows.append((math.ceil(2 * (WIDTH + HEIGHT) / 6), '#6 x 1" screws or 1" brad nails', 'back panel, about 6" apart'))
+    title = f'Base cabinet {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d - {SECTIONS}'
+    hw_text, hw_path = hardware_list(title, rows)
+    msg += '\n\nHARDWARE\n' + hw_text + (f'\n\nSaved to:\n{hw_path}' if hw_path else '')
     print(msg)
     if PROMPT:
         ui.messageBox(msg, 'Base Cabinet Builder')

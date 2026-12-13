@@ -37,6 +37,7 @@ Matching BaseCabinetBuilder: drawer front width = BaseWidth, height =
 SectionNOpening - DoorGap (both shown in that design's parameters).
 Two-door sections: width = BaseWidth / 2 - DoorGap / 2.
 """
+import math
 import adsk.core, adsk.fusion
 
 PROMPT = True
@@ -174,6 +175,39 @@ def fmt(x):
     return ('%.4f' % x).rstrip('0').rstrip('.')
 
 
+def frac(inches, denom=16):
+    """19.625 -> '19 5/8"'"""
+    n = round(inches * denom)
+    whole, rem = divmod(n, denom)
+    if rem == 0:
+        return f'{whole}"'
+    g = math.gcd(rem, denom)
+    return (f'{whole} ' if whole else '') + f'{rem // g}/{denom // g}"'
+
+
+def hardware_list(title, rows):
+    """rows: (qty, item, note). Saves a CSV to Documents/Cabinet Hardware Lists and
+    returns (text for the message box, path or None)."""
+    import csv, datetime, os, re
+    rows = [r for r in rows if r[0]]
+    text = '\n'.join(f'{q:>5}  {item}' + (f'   - {note}' if note else '') for q, item, note in rows)
+    path = None
+    try:
+        folder = os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet Hardware Lists')
+        os.makedirs(folder, exist_ok=True)
+        safe = re.sub(r'[^A-Za-z0-9 ._-]+', ' ', title)
+        safe = re.sub(r'\s+', ' ', safe).strip()
+        path = os.path.join(folder, f'{safe} {datetime.datetime.now():%Y-%m-%d %H%M}.csv')
+        with open(path, 'w', newline='', encoding='utf-8') as f:
+            w = csv.writer(f)
+            w.writerow([title])
+            w.writerow(['Qty', 'Item', 'Notes'])
+            w.writerows(rows)
+    except OSError:
+        path = None
+    return text, path
+
+
 def ask(ui):
     global KIND, STYLE, WIDTH, HEIGHTS, HINGE_SIDE
 
@@ -248,6 +282,7 @@ def run(_context: str):
         raise ValueError('Recess is too deep for the stock')
 
     W, T = 'FrontWidth', 'FrontThick'
+    n_hinges = 0                                              # for the hardware list
     SW, RW, GD, PT = 'StileWidth', 'RailWidth', 'GrooveDepth', 'PanelThick'
     for i in range(1, n + 1):
         X, H = f'Front{i}X', f'Front{i}Height'
@@ -322,12 +357,36 @@ def run(_context: str):
                 ys.append(f'{H} * 2 / 3')
             for y in ys:
                 b.hole(pieces, 'Hinge cup', hx, y, 'HingeCupDia', '-1 in', '1 in + HingeCupDepth')
+            n_hinges += len(ys)
         b.group(start, label)
 
     app.activeViewport.fit()
     msg = f'Built {n} {"drawer front" if KIND == "drawer" else "door"}{"s" if n > 1 else ""} ({STYLE}).'
     if notes:
         msg += '\n' + '\n'.join(notes)
+
+    # ---------- hardware list ----------
+    thick = b.ev('FrontThick') / inch
+    screw_len = math.ceil((thick + 0.3) * 4) / 4                # through the front plus ~3/8" into the pull
+    what = 'drawer front' if KIND == 'drawer' else 'door'
+    hw = [
+        (n, 'Knobs' if knob else f'Pulls, {fmt(round(b.ev("PullCC") * 10, 1))} mm centres',
+         f'one per {what}'),
+        (n * (1 if knob else 2), f'#8-32 x {frac(screw_len)} machine screws',
+         'pull screws - often included with the pulls; check the length'),
+    ]
+    if KIND == 'door':
+        hw += [
+            (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
+             f'{n} door{"s" if n != 1 else ""}'),
+            (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge'),
+            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each'),
+            (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges'),
+        ]
+    title = (f'{"Drawer fronts" if KIND == "drawer" else "Doors"} {STYLE} {fmt(WIDTH)}w - '
+             + ', '.join(fmt(h) for h in HEIGHTS) + ' high')
+    hw_text, hw_path = hardware_list(title, hw)
+    msg += '\n\nHARDWARE\n' + hw_text + (f'\n\nSaved to:\n{hw_path}' if hw_path else '')
     print(msg)
     if PROMPT:
         ui.messageBox(msg, 'Door / Drawer Front Builder')
