@@ -1,0 +1,430 @@
+"""
+Upper Cabinet Builder for Autodesk Fusion
+==========================================
+Builds a parametric wall (upper) cabinet: frameless box with full-overlay
+doors, Blum-style hinges, adjustable shelves and confirmat joinery - the same
+construction as BaseCabinetBuilder.
+
+How to use
+----------
+1. In Fusion: Utilities > Scripts and Add-Ins > "+" > "Link an existing
+   script", choose this UpperCabinetBuilder folder, then Run.
+2. You'll be asked for the width and the height in inches. Depth is preset to
+   the standard 12". Standard heights are 30", 36" and 42"; with the usual
+   18" gap over a 36" counter the cabinet bottom sits 54" off the floor.
+3. A new design is created. Everything is driven by User Parameters, so you
+   can still change width, height, depth, ply thickness, hinge and shelf-pin
+   specs afterwards (Modify > Change Parameters). Re-run the script to change
+   the number of doors or shelves.
+
+What it builds
+--------------
+  - Sides, top and bottom (between the sides), back (between the sides,
+    behind the top and bottom), top and bottom hanging rails in front of the
+    back - screw through the rails into the studs.
+  - One full-overlay door, or two once the cabinet is wider than
+    DOOR_SPLIT_WIDTH. Blum-style: 35 mm cups in the door backs, mounting plate
+    pilot holes in the sides 37 mm from the front, 32 mm apart.
+  - Adjustable shelves on 5 mm pins: one shelf, or two when the inside is
+    32" or taller. Two rows of pin holes (32 mm spacing) in each side.
+  - Confirmat (7 x 50 mm) holes: through the sides into the top, bottom,
+    back and both rails, and through the back into the rear edges of the top
+    and bottom. Countersunk clearance holes and pilots, as in the base script.
+
+Layout: X = width (left side at X=0), Y = depth (front at Y=0, wall at +Y),
+Z = height (cabinet bottom at Z=0). Doors sit in front of Y=0.
+"""
+import math
+import adsk.core, adsk.fusion
+
+CSK_TAPER = '-45 deg'          # 90 degree countersink: narrows going into the panel
+PROMPT = True                  # ask for width/height when run from Fusion
+WIDTH = 30                     # inches
+HEIGHT = 30                    # inches; standard 30, 36 or 42
+DEPTH = 12                     # standard upper cabinet depth, front to wall
+DOOR_SPLIT_WIDTH = 21          # wider than this (inches) gets two doors
+HINGE_SIDE = 'left'            # hinge side for a single door, looking at the front
+
+A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
+A_CM = 127.0
+
+NEW = adsk.fusion.FeatureOperations.NewBodyFeatureOperation
+CUT = adsk.fusion.FeatureOperations.CutFeatureOperation
+HORIZ = adsk.fusion.DimensionOrientations.HorizontalDimensionOrientation
+VERT = adsk.fusion.DimensionOrientations.VerticalDimensionOrientation
+
+
+def vi(expr):
+    return adsk.core.ValueInput.createByString(expr)
+
+
+def mp(kind, u, v):
+    if kind == 'XY':
+        return adsk.core.Point3D.create(u, v, 0)
+    if kind == 'XZ':
+        return adsk.core.Point3D.create(u, 0, v)
+    return adsk.core.Point3D.create(0, u, v)          # YZ plane: u = Y, v = Z
+
+
+class Builder:
+    """Same sketch/extrude helpers as BaseCabinetBuilder."""
+
+    def __init__(self, design):
+        self.design = design
+        self.um = design.unitsManager
+        self.up = design.userParameters
+        self.tl = design.timeline
+
+    def ev(self, expr):
+        return self.um.evaluateExpression(expr, 'cm')
+
+    def param(self, name, expr, unit='in', comment=''):
+        self.up.add(name, vi(expr), unit, comment)
+
+    def setup_sketch(self, comp, kind, name):
+        plane = {'XY': comp.xYConstructionPlane, 'XZ': comp.xZConstructionPlane,
+                 'YZ': comp.yZConstructionPlane}[kind]
+        sk = comp.sketches.add(plane)
+        sk.name = name
+        o = sk.modelToSketchSpace(mp(kind, 0, 0))
+        pu = sk.modelToSketchSpace(mp(kind, 1, 0))
+        u_is_x = abs(pu.x - o.x) > abs(pu.y - o.y)
+        uo, vo = (HORIZ, VERT) if u_is_x else (VERT, HORIZ)
+        anc = sk.sketchPoints.add(sk.modelToSketchSpace(mp(kind, -A_CM, -A_CM)))
+        anc.isFixed = True
+        n = sk.xDirection.crossProduct(sk.yDirection)
+        s = {'XY': n.z, 'XZ': n.y, 'YZ': n.x}[kind]
+        return sk, anc, uo, vo, (1 if s > 0 else -1)
+
+    @staticmethod
+    def tp(a, b):
+        return adsk.core.Point3D.create((a.x + b.x) / 2 + 0.7, (a.y + b.y) / 2 + 0.7, 0)
+
+    def rect(self, comp, kind, name, u0, du, v0, dv):
+        sk, anc, uo, vo, sg = self.setup_sketch(comp, kind, name)
+        sk.isComputeDeferred = True
+        U0, DU, V0, DV = self.ev(u0), self.ev(du), self.ev(v0), self.ev(dv)
+        s = sk.modelToSketchSpace
+        p00, p10 = s(mp(kind, U0, V0)), s(mp(kind, U0 + DU, V0))
+        p01, p11 = s(mp(kind, U0, V0 + DV)), s(mp(kind, U0 + DU, V0 + DV))
+        lines = sk.sketchCurves.sketchLines.addTwoPointRectangle(p00, p11)
+        pts = []
+        for ln in lines:
+            pts += [ln.startSketchPoint, ln.endSketchPoint]
+
+        def near(p):
+            return min(pts, key=lambda q: q.geometry.distanceTo(p))
+        P00, P10, P01 = near(p00), near(p10), near(p01)
+        dims = sk.sketchDimensions
+        ag = anc.geometry
+        dims.addDistanceDimension(anc, P00, uo, self.tp(ag, p00)).parameter.expression = f'( {u0} ) + {A}'
+        dims.addDistanceDimension(anc, P00, vo, self.tp(ag, p01)).parameter.expression = f'( {v0} ) + {A}'
+        dims.addDistanceDimension(P00, P10, uo, self.tp(p00, p10)).parameter.expression = du
+        dims.addDistanceDimension(P00, P01, vo, self.tp(p00, p01)).parameter.expression = dv
+        sk.isComputeDeferred = False
+        return sk, sg
+
+    def extrude(self, comp, sk, sg, w0, dw, op, bodies=None, axis_dir=1, taper=None):
+        """Extrude from model coordinate w0 (along the plane normal axis) by dw,
+        towards +axis (axis_dir=1) or -axis (axis_dir=-1)."""
+        profs = adsk.core.ObjectCollection.create()
+        for p in sk.profiles:
+            profs.add(p)
+        ext = comp.features.extrudeFeatures
+        inp = ext.createInput(profs, op)
+        if abs(self.ev(w0)) > 1e-9:
+            inp.startExtent = adsk.fusion.OffsetStartDefinition.create(
+                vi(w0 if sg > 0 else f'-( {w0} )'))
+        d = (adsk.fusion.ExtentDirections.PositiveExtentDirection if sg * axis_dir > 0
+             else adsk.fusion.ExtentDirections.NegativeExtentDirection)
+        dist = adsk.fusion.DistanceExtentDefinition.create(vi(dw))
+        if taper:
+            inp.setOneSideExtent(dist, d, vi(taper))
+        else:
+            inp.setOneSideExtent(dist, d)
+        if bodies:
+            inp.participantBodies = bodies
+        return ext.add(inp)
+
+    def part(self, parent, name, x0, dx, y0, dy, z0, dz):
+        occ = parent.occurrences.addNewComponent(adsk.core.Matrix3D.create())
+        comp = occ.component
+        comp.name = name
+        sk, sg = self.rect(comp, 'XY', name, x0, dx, y0, dy)
+        body = self.extrude(comp, sk, sg, z0, dz, NEW).bodies.item(0)
+        body.name = name
+        return comp, body
+
+    def circles(self, comp, kind, name, centers, dia):
+        """Equal circles at (u, v) centres; a circle sharing a coordinate with
+        one already placed is lined up with it instead of dimensioned."""
+        sk, anc, uo, vo, sg = self.setup_sketch(comp, kind, name)
+        sk.isComputeDeferred = True
+        dims = sk.sketchDimensions
+        geo = sk.geometricConstraints
+        r = self.ev(dia) / 2
+        ag = anc.geometry
+        placed = []
+        first = None
+        same_v = geo.addHorizontalPoints if vo == VERT else geo.addVerticalPoints
+        same_u = geo.addVerticalPoints if uo == HORIZ else geo.addHorizontalPoints
+        for ue, ve in centers:
+            U, V = self.ev(ue), self.ev(ve)
+            c = sk.sketchCurves.sketchCircles.addByCenterRadius(sk.modelToSketchSpace(mp(kind, U, V)), r)
+            cp = c.centerSketchPoint
+            tpt = self.tp(ag, cp.geometry)
+            pv = next((p for (pu_, pv_, p) in placed if abs(pv_ - V) < 1e-6), None)
+            pu = next((p for (pu_, pv_, p) in placed if abs(pu_ - U) < 1e-6), None)
+            if pv:
+                same_v(pv, cp)
+            else:
+                dims.addDistanceDimension(anc, cp, vo, tpt).parameter.expression = f'( {ve} ) + {A}'
+            if pu:
+                same_u(pu, cp)
+            else:
+                dims.addDistanceDimension(anc, cp, uo, tpt).parameter.expression = f'( {ue} ) + {A}'
+            if first is None:
+                dims.addDiameterDimension(c, self.tp(cp.geometry, cp.geometry)).parameter.expression = dia
+                first = c
+            else:
+                geo.addEqual(first, c)
+            placed.append((U, V, cp))
+        sk.isComputeDeferred = False
+        return sk, sg
+
+    def bore(self, comp, body, kind, name, centers, dia, w0, dw, axis_dir=1):
+        sk, sg = self.circles(comp, kind, name, centers, dia)
+        self.extrude(comp, sk, sg, w0, dw, CUT, [body], axis_dir)
+
+    def spread(self, s, e):
+        """Confirmat positions along a span from s to e (model expressions)."""
+        s, e = f'( {s} )', f'( {e} )'
+        L = self.ev(e) - self.ev(s)
+        inch = 2.54
+        inset, sp = self.ev('ConfirmatEdgeInset'), self.ev('ConfirmatMaxSpacing')
+        if L < 3 * inch:
+            return [f'( {s} + {e} ) / 2']
+        if L < 2 * inset + 2 * inch:
+            return [f'{s} + ( {e} - {s} ) / 4', f'{s} + ( {e} - {s} ) * 3 / 4']
+        n = max(2, math.ceil((L - 2 * inset) / sp - 1e-9) + 1)
+        return [f'{s} + ConfirmatEdgeInset + ( {e} - {s} - 2 * ConfirmatEdgeInset ) * {k} / {n - 1}'
+                for k in range(n)]
+
+    def confirmat(self, face, edge, kind, name, centers, outer, adir, face_t='PlyThick'):
+        """Screw goes in through the outer face of `face` (at model coordinate
+        `outer`, panel thickness face_t), travelling adir (+1 / -1) along the
+        plane's normal axis, into the edge of `edge`. face/edge = (comp, body)."""
+        T = face_t
+        fc, fb = face
+        ec, eb = edge
+        sk, sg = self.circles(fc, kind, f'{name} clearance', centers, 'ConfirmatShankHole')
+        a = f'{outer} - 1 mm' if adir > 0 else f'{outer} - {T} - 1 mm'
+        self.extrude(fc, sk, sg, a, f'{T} + 2 mm', CUT, [fb])
+        sk, sg = self.circles(fc, kind, f'{name} countersink', centers, 'ConfirmatHeadDia')
+        self.extrude(fc, sk, sg, outer, '( ConfirmatHeadDia - ConfirmatShankHole ) / 2', CUT, [fb],
+                     axis_dir=adir, taper=CSK_TAPER)
+        sk, sg = self.circles(ec, kind, f'{name} pilot', centers, 'ConfirmatPilot')
+        iface = f'{outer} + {T}' if adir > 0 else f'{outer} - {T}'
+        a = f'{iface} - 1 mm' if adir > 0 else f'{iface} - ( ConfirmatLength - {T} + 2 mm )'
+        self.extrude(ec, sk, sg, a, f'ConfirmatLength - {T} + 3 mm', CUT, [eb])
+        return len(centers)
+
+    def group(self, start, name):
+        g = self.tl.timelineGroups.add(start, self.tl.count - 1)
+        g.name = name
+
+
+def fmt(x):
+    return ('%.4f' % x).rstrip('0').rstrip('.')
+
+
+def ask(ui):
+    global WIDTH, HEIGHT
+    v, cancelled = ui.inputBox(f'Cabinet width in inches.\nDoors: one up to {DOOR_SPLIT_WIDTH}", two above that.',
+                               'Upper Cabinet Builder', fmt(WIDTH))
+    if cancelled:
+        return False
+    WIDTH = float(v)
+    v, cancelled = ui.inputBox(f'Cabinet height in inches (standard 30, 36 or 42).\n'
+                               f'Depth is preset to the standard {DEPTH}"; change CabinetDepth in '
+                               'Change Parameters if you need to.',
+                               'Upper Cabinet Builder', fmt(HEIGHT))
+    if cancelled:
+        return False
+    HEIGHT = float(v)
+    return True
+
+
+def run(_context: str):
+    app = adsk.core.Application.get()
+    ui = app.userInterface
+    if PROMPT and not ask(ui):
+        return
+    if min(WIDTH, HEIGHT, DEPTH) <= 0:
+        raise ValueError('Width, height and depth must be positive.')
+
+    app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
+    design = adsk.fusion.Design.cast(app.activeProduct)
+    design.designType = adsk.fusion.DesignTypes.ParametricDesignType
+    root = design.rootComponent
+    b = Builder(design)
+    P = b.param
+
+    # ---------- parameters ----------
+    P('CabinetWidth', f'{fmt(WIDTH)} in', comment='Side to side, outside of carcass')
+    P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Top to bottom (standard 30, 36 or 42)')
+    P('CabinetDepth', f'{fmt(DEPTH)} in', comment='Front of carcass to wall (standard 12")')
+    P('PlyThick', '0.645 in', comment='Sides, top, bottom, rails, doors, shelves')
+    P('PlyThin', '0.645 in', comment='Back panel')
+    P('HangRailWidth', '3.5 in', comment='Top and bottom hanging rails')
+    P('DoorGap', '0.125 in', comment='Gap between doors, and split top/bottom')
+    P('wiggle', '( 1 / 64 ) * 1 in', comment='Glue room in joints')
+    P('ConfirmatLength', '50 mm', comment='Confirmat screw length (7 x 50)')
+    P('ConfirmatShankHole', '7 mm', comment='Clearance hole through the face panel')
+    P('ConfirmatPilot', '5 mm', comment='Pilot hole into the mating edge')
+    P('ConfirmatHeadDia', '10 mm', comment='Countersink diameter at the face')
+    P('ConfirmatEdgeInset', '2 in', comment='End of a joint to the first screw')
+    P('ConfirmatMaxSpacing', '8 in', comment='Most space between screws')
+    P('HingeCupDia', '35 mm', comment='Blum-style cup hinge')
+    P('HingeCupDepth', '12.5 mm')
+    P('HingeCupInset', '22.5 mm', comment='Door hinge edge to cup centre')
+    P('HingeFromEnd', '3.5 in', comment='Door top/bottom edge to cup centre')
+    P('HingePlateSetback', '37 mm', comment='Carcass front edge to mounting plate screws')
+    P('HingePlateHoleSpacing', '32 mm', comment='Mounting plate screws, vertical centres')
+    P('HingePlateHoleDia', '5 mm', comment='5 mm for Euro screws, 1/8" pilot for wood screws')
+    P('HingePlateHoleDepth', '12 mm')
+    P('ShelfPinDia', '5 mm')
+    P('ShelfPinDepth', '10 mm')
+    P('ShelfPinSpacing', '32 mm', comment='Vertical spacing of shelf pin holes')
+    P('ShelfPinFromFront', '2 in', comment='Carcass front edge to front row of pin holes')
+    P('ShelfPinFromBack', '2 in', comment='Hanging rail face to back row of pin holes')
+    P('ShelfPinEndInset', '2 in', comment='Inside top/bottom to first pin hole')
+    P('ShelfClear', '( 1 / 32 ) * 1 in', comment='Shelf clearance per side')
+    P('ShelfFrontSetback', '0.25 in', comment='Carcass front to shelf front')
+    P('ShelfRearClear', '0.25 in', comment='Shelf back to hanging rail face')
+    # derived
+    P('InnerHeight', 'CabinetHeight - 2 * PlyThick', comment='Inside, bottom to top')
+    P('PanelDepth', 'CabinetDepth - PlyThin', comment='Top and bottom, front to back panel')
+    P('RailFront', 'CabinetDepth - PlyThin - PlyThick', comment='Front face of the hanging rails')
+
+    # ---------- checks ----------
+    inch = 2.54
+    problems = []
+    if b.ev('InnerHeight') < 10 * inch:
+        problems.append('Cabinet is too short')
+    if b.ev('CabinetWidth - 2 * PlyThick') < 4 * inch:
+        problems.append('Cabinet is too narrow')
+    if b.ev('RailFront') < 5 * inch:
+        problems.append('Cabinet is too shallow')
+    if b.ev('ConfirmatLength - PlyThick') < 0.75 * inch:
+        problems.append('Confirmat screws are too short for this panel thickness')
+    if b.ev('HingeCupDepth') > b.ev('PlyThick') - 0.1 * inch:
+        problems.append('Doors are too thin for the hinge cup depth')
+    if problems:
+        app.activeDocument.close(False)
+        raise ValueError('Cannot build:\n' + '\n'.join(problems))
+
+    W, D, H, T, Th = 'CabinetWidth', 'CabinetDepth', 'CabinetHeight', 'PlyThick', 'PlyThin'
+    RW = 'HangRailWidth'
+    ix0, iw = T, f'{W} - 2 * {T}'
+
+    # ---------- carcass ----------
+    start = b.tl.count
+    left, left_b = b.part(root, 'Left Side', '0 in', T, '0 in', D, '0 in', H)
+    right, right_b = b.part(root, 'Right Side', f'{W} - {T}', T, '0 in', D, '0 in', H)
+    top = b.part(root, 'Top', ix0, iw, '0 in', 'PanelDepth', f'{H} - {T}', T)
+    bottom = b.part(root, 'Bottom', ix0, iw, '0 in', 'PanelDepth', '0 in', T)
+    back = b.part(root, 'Back', ix0, iw, 'PanelDepth', Th, '0 in', H)
+    trail = b.part(root, 'Top Hanging Rail', ix0, iw, 'RailFront', T, f'{H} - {T} - {RW}', RW)
+    brail = b.part(root, 'Bottom Hanging Rail', ix0, iw, 'RailFront', T, T, RW)
+    b.group(start, 'Carcass')
+
+    # ---------- confirmat screw holes ----------
+    start = b.tl.count
+    back_ok = b.ev('PlyThin') >= 0.5 * inch
+    rail_mid = f'( RailFront + {T} / 2 )'
+    side_joints = [  # (name, edge part, centres as (y, z))
+        ('Top', top, [(y, f'{H} - {T} / 2') for y in b.spread('0 in', 'PanelDepth')]),
+        ('Bottom', bottom, [(y, f'{T} / 2') for y in b.spread('0 in', 'PanelDepth')]),
+        ('Top rail', trail, [(rail_mid, z) for z in b.spread(f'{H} - {T} - {RW}', f'{H} - {T}')]),
+        ('Bottom rail', brail, [(rail_mid, z) for z in b.spread(T, f'{T} + {RW}')]),
+    ]
+    if back_ok:   # between the rails, so back and rail screws don't crowd each other
+        side_joints.append(('Back', back, [(f'{D} - {Th} / 2', z)
+                                           for z in b.spread(f'{T} + {RW}', f'{H} - {T} - {RW}')]))
+    screws = 0
+    for nm, edge, centres in side_joints:
+        screws += b.confirmat((left, left_b), edge, 'YZ', f'L {nm}', centres, '0 in', 1)
+        screws += b.confirmat((right, right_b), edge, 'YZ', f'R {nm}', centres, W, -1)
+    if back_ok:   # through the back into the rear edges of the top and bottom
+        xs = b.spread(T, f'{W} - {T}')
+        screws += b.confirmat(back, top, 'XZ', 'Back to top', [(x, f'{H} - {T} / 2') for x in xs], D, -1, Th)
+        screws += b.confirmat(back, bottom, 'XZ', 'Back to bottom', [(x, f'{T} / 2') for x in xs], D, -1, Th)
+    b.group(start, 'Confirmat holes')
+
+    def side_bore(side, depth):
+        if side == 'left':
+            return left, left_b, f'{T} - {depth}', f'{depth} + 1 mm'
+        return right, right_b, f'{W} - {T} - 1 mm', f'{depth} + 1 mm'
+
+    # ---------- doors and hinges ----------
+    start = b.tl.count
+    occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
+    dcomp = occ.component
+    dcomp.name = 'Doors'
+    dz0, dh = '( DoorGap / 2 )', f'( {H} - DoorGap )'
+    if WIDTH > DOOR_SPLIT_WIDTH:
+        leaves = [('L', '0 in', f'{W} / 2 - DoorGap / 2', 'left'),
+                  ('R', f'{W} / 2 + DoorGap / 2', f'{W} / 2 - DoorGap / 2', 'right')]
+    else:
+        leaves = [('', '0 in', W, HINGE_SIDE)]
+    hz = [f'{dz0} + HingeFromEnd', f'{dz0} + {dh} - HingeFromEnd']
+    if b.ev(dh) > 40 * inch:
+        hz.insert(1, f'{dz0} + {dh} / 2')
+    for tag, x0, dx, side in leaves:
+        name = f'Door {tag}'.strip()
+        dc, db = b.part(dcomp, name, x0, dx, f'-{T}', T, dz0, dh)
+        hx = f'{x0} + HingeCupInset' if side == 'left' else f'{x0} + {dx} - HingeCupInset'
+        b.bore(dc, db, 'XZ', 'Hinge cups', [(hx, z) for z in hz], 'HingeCupDia',
+               '1 mm', 'HingeCupDepth + 1 mm', axis_dir=-1)
+        pc, pb, w0, dw = side_bore(side, 'HingePlateHoleDepth')
+        plate = []
+        for z in hz:
+            plate += [('HingePlateSetback', f'{z} + HingePlateHoleSpacing / 2'),
+                      ('HingePlateSetback', f'{z} - HingePlateHoleSpacing / 2')]
+        b.bore(pc, pb, 'YZ', f'Hinge plates {side}', plate, 'HingePlateHoleDia', w0, dw)
+    b.group(start, 'Doors')
+
+    # ---------- adjustable shelves ----------
+    start = b.tl.count
+    rows = int((b.ev('InnerHeight') - 2 * b.ev('ShelfPinEndInset')) // b.ev('ShelfPinSpacing')) + 1
+    nshelves = 2 if b.ev('InnerHeight') >= 32 * inch else 1
+    shelf_note = 'no shelf (too short for pin holes)'
+    if rows >= 3:
+        occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
+        scomp = occ.component
+        scomp.name = 'Shelves'
+        centre = f'( {H} / 2 )'
+        zs = [f'{centre} + ( {k} - {fmt((rows - 1) / 2)} ) * ShelfPinSpacing' for k in range(rows)]
+        cols = ['ShelfPinFromFront', 'RailFront - ShelfPinFromBack']
+        pins = [(y, z) for y in cols for z in zs]
+        for side in ('left', 'right'):
+            pc, pb, w0, dw = side_bore(side, 'ShelfPinDepth')
+            b.bore(pc, pb, 'YZ', f'Shelf pins {side}', pins, 'ShelfPinDia', w0, dw)
+        for j in range(1, nshelves + 1):
+            row = round(rows * j / (nshelves + 1)) if nshelves > 1 else rows // 2
+            row = min(max(row, 0), rows - 1)
+            b.part(scomp, f'Shelf {j}', f'{T} + ShelfClear', f'{W} - 2 * ( {T} + ShelfClear )',
+                   'ShelfFrontSetback', 'RailFront - ShelfRearClear - ShelfFrontSetback',
+                   f'{zs[row]} + ShelfPinDia / 2', T)
+        shelf_note = f'{nshelves} {"shelf" if nshelves == 1 else "shelves"} on {rows} rows of pin holes'
+        b.group(start, 'Shelves')
+
+    app.activeViewport.fit()
+    msg = (f'Built a {fmt(WIDTH)}" x {fmt(HEIGHT)}" upper cabinet, {b.ev(D) / inch:.3g}" deep.\n'
+           f'{len(leaves)} door{"s" if len(leaves) > 1 else ""}, {len(hz)} hinges per door, {shelf_note}.\n'
+           f'{screws} confirmat screw holes'
+           + ('' if back_ok else ' (back is too thin for confirmats - fasten it with screws or nails)'))
+    print(msg)
+    if PROMPT:
+        ui.messageBox(msg, 'Upper Cabinet Builder')

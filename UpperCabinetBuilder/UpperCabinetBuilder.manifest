@@ -1,0 +1,10 @@
+{
+    "autodeskProduct": "Fusion",
+    "type": "script",
+    "author": "dave980",
+    "description": {
+        "": "Parametric upper (wall) cabinet: doors, Blum-style hinges, adjustable shelves, confirmat holes"
+    },
+    "supportedOS": "windows|mac",
+    "editEnabled": true
+}

@@ -2,7 +2,7 @@
 
 Fusion scripts for garage cabinets. Each script is in its own folder, the way Fusion expects.
 
-**To install either one:** in Fusion go to **Utilities → Scripts and Add-Ins → "+" → Link an existing script**, choose the script's folder (`BaseCabinetBuilder` or `DoorBuilder`), then **Run**. Each run makes a new design and doesn't touch open ones.
+**To install any of them:** in Fusion go to **Utilities → Scripts and Add-Ins → "+" → Link an existing script**, choose the script's folder (`BaseCabinetBuilder`, `UpperCabinetBuilder` or `DoorBuilder`), then **Run**. Each run makes a new design and doesn't touch open ones.
 
 ## BaseCabinetBuilder
 
@@ -34,6 +34,20 @@ Builds a parametric base cabinet with any mix of drawers and door sections.
 Width, depth, height, ply thickness, slide, hinge and shelf-pin specs, gaps and section sizes (`SectionNOpening`, or `SectionNWeight` in proportion mode) can be changed afterwards in **Modify → Change Parameters**. To change the number or kind of sections, or switch between one and two doors, run it again.
 
 Layout: X = width (left side at X=0), Y = depth (carcass front at Y=0), Z = height (floor at Z=0). Doors sit in front of Y=0.
+
+## UpperCabinetBuilder
+
+Builds a parametric upper (wall) cabinet with the same construction as the base cabinets.
+
+- **Width** and **height** in inches. Depth is preset to the standard 12". Standard heights are 30", 36" and 42". With the usual 18" gap over a 36" counter, the cabinet bottom sits 54" off the floor.
+- **Carcass:** sides; top and bottom between the sides; a back between the sides, behind the top and bottom (`PlyThin`). Top and bottom hanging rails sit in front of the back; screw through them into the studs.
+- **Doors:** one full-overlay door, or two once the cabinet is wider than 21". Blum-style 35 mm cups and mounting plate holes, as in the base cabinet. Doors over 40" get a third hinge.
+- **Shelves:** adjustable on 5 mm pins, with two rows of pin holes in each side. One shelf, or two when the inside is 32" or taller.
+- **Confirmat holes:** through the sides into the top, bottom, back and both rails, and through the back into the rear edges of the top and bottom. Countersinks on the back face against the wall.
+
+Width, height, depth, ply thickness, rail width, hinge and shelf-pin specs are User Parameters. Re-run the script to change the number of doors or shelves.
+
+Layout: X = width, Y = depth (front at Y=0, wall at +Y), Z = height (cabinet bottom at Z=0).
 
 ## DoorBuilder
 
