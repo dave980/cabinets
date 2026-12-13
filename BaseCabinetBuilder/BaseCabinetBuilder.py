@@ -10,11 +10,14 @@ How to use
 2. You'll be asked for:
      - the drawer list, TOP to BOTTOM, e.g.  5, 6, 8, 10
        Numbers are proportions of the drawer zone. If you type inches that
-       add up to the zone height (29.355" for a 36" cabinet with the default
+       add up to the zone height (28.71" on a standard cabinet with the default
        kick, bottom and front rail), you get exactly those inches.
-     - width, depth, height in inches, e.g.  24, 24, 36
+     - the width in inches, e.g.  24
+   Depth and height are preset to the standard base cabinet: 24" deep and
+   36" from the floor to the top surface (the box is 36" less the top's
+   thickness, so the top lands at counter height).
 3. A new design is created. Everything is driven by User Parameters, so you
-   can still change width, depth, height, ply thickness, slide specs and each
+   can still change width, CabinetHeight, BaseDepth, ply thickness, slide specs and each
    DrawerNWeight afterwards (Modify > Change Parameters). To change the NUMBER
    of drawers, run the script again.
 
@@ -31,7 +34,9 @@ import adsk.core, adsk.fusion
 CSK_TAPER = '-45 deg'          # 90 degree countersink: narrows going into the panel
 PROMPT = True                # ask for drawers/size when run from Fusion
 DRAWERS = [5, 6, 8, 10]       # top to bottom, proportions of drawer zone
-SIZE = (24, 24, 36)           # width, depth, height (inches)
+WIDTH = 24                    # inches
+DEPTH = 24                    # standard base cabinet depth, front of carcass to back
+HEIGHT = 36                   # standard counter height: floor to top surface
 
 A = '50 in'                   # sketch anchor offset (keeps dimensions positive)
 A_CM = 127.0
@@ -227,18 +232,20 @@ class Builder:
 
 
 def ask(ui):
-    global DRAWERS, SIZE
+    global DRAWERS, WIDTH
     v, cancelled = ui.inputBox('Drawer sizes, TOP to BOTTOM, comma separated.\n'
                                'Proportions, or inches that add up to the drawer zone.',
                                'Base Cabinet Builder', ', '.join(str(d) for d in DRAWERS))
     if cancelled:
         return False
     DRAWERS = [float(x) for x in v.replace(';', ',').split(',') if x.strip()]
-    v, cancelled = ui.inputBox('Width, depth, height in inches (height = floor to underside of top)',
-                               'Base Cabinet Builder', ', '.join(str(s) for s in SIZE))
+    v, cancelled = ui.inputBox(f'Cabinet width in inches.\n\nDepth ({DEPTH}") and height ({HEIGHT}" to the top '
+                               'surface) are the standard base cabinet sizes. Change them afterwards '
+                               'in Change Parameters (BaseDepth, CabinetHeight) if you need to.',
+                               'Base Cabinet Builder', fmt(WIDTH))
     if cancelled:
         return False
-    SIZE = tuple(float(x) for x in v.split(','))
+    WIDTH = float(v)
     return True
 
 
@@ -251,8 +258,8 @@ def run(_context: str):
     ui = app.userInterface
     if PROMPT and not ask(ui):
         return
-    if not DRAWERS or any(d <= 0 for d in DRAWERS) or len(SIZE) != 3:
-        raise ValueError('Need at least one positive drawer size and width, depth, height.')
+    if not DRAWERS or any(d <= 0 for d in DRAWERS) or min(WIDTH, DEPTH, HEIGHT) <= 0:
+        raise ValueError('Need at least one positive drawer size and a positive width.')
 
     app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
     design = adsk.fusion.Design.cast(app.activeProduct)
@@ -260,15 +267,14 @@ def run(_context: str):
     root = design.rootComponent
     b = Builder(design)
     P = b.param
-    W, D, H = SIZE
-
     # ---------- parameters ----------
-    P('BaseWidth', f'{fmt(W)} in', comment='Side to side, outside of carcass')
-    P('BaseDepth', f'{fmt(D)} in', comment='Front of carcass to back')
-    P('BaseHeight', f'{fmt(H)} in', comment='Floor to underside of top')
+    P('BaseWidth', f'{fmt(WIDTH)} in', comment='Side to side, outside of carcass')
+    P('BaseDepth', f'{fmt(DEPTH)} in', comment='Front of carcass to back (standard 24")')
+    P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top surface (standard counter height 36")')
     P('BaseKickHeight', '4 in')
     P('BaseKickDepth', '4 in')
     P('BasePlyThick', '0.645 in', comment='Carcass, drawer boxes, doors')
+    P('BaseHeight', 'CabinetHeight - BasePlyThick', comment='Floor to underside of top (box height)')
     P('BasePlyThin', '0.645 in', comment='Back panel and drawer bottoms')
     P('BaseFrontUpperRailWidth', '2 in')
     P('BaseTopRailWidth', '3 in')

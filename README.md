@@ -8,8 +8,8 @@ Fusion scripts for garage cabinets. Each script is in its own folder, the way Fu
 
 Builds a parametric base cabinet with any number of drawers at any heights.
 
-- **Drawer list:** top to bottom, e.g. `5, 6, 8, 10`. The numbers are proportions of the drawer zone. Inches that add up to the zone height (29.355" on a 36" cabinet) give exact sizes.
-- **Size:** width, depth, height in inches, e.g. `24, 24, 36` (height = floor to underside of top).
+- **Drawer list:** top to bottom, e.g. `5, 6, 8, 10`. The numbers are proportions of the drawer zone. Inches that add up to the zone height (28.71" on the standard cabinet) give exact sizes.
+- **Width** in inches. Depth and height are preset to the standard base cabinet: 24" deep (25" with the 1" top overhang) and 36" from the floor to the top surface. Change `BaseDepth` or `CabinetHeight` in Change Parameters if needed.
 - **Carcass:** sides with kick notch, bottom, kick plate, back (`BasePlyThin`), top and bottom rear mount rails, front rail, top rails, top with overhang.
 - **Drawers:** box sides, front, back, bottom set in a groove, full-overlay door.
 - **Slide holes:** pilot holes in both carcass sides and both drawer sides, centred on each drawer box.

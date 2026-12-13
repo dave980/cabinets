@@ -42,7 +42,8 @@ PROMPT = True
 KIND = 'drawer'                   # 'drawer' or 'door'
 STYLE = 'shaker'                  # 'slab', 'shaker' or 'cnc'
 WIDTH = 24.0                      # inches
-HEIGHTS = [4.936, 5.948, 7.973, 9.997]   # inches, one front per height
+HEIGHTS = [4.825, 5.815, 7.795, 9.775]   # inches, one front per height
+                                  # (default BaseCabinetBuilder cabinet: 5, 6, 8, 10)
 HINGE_SIDE = 'left'               # doors only: 'left' or 'right'
 SPACING = '2 in'                  # gap between fronts in the layout
 
