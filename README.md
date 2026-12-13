@@ -18,7 +18,13 @@ Builds a parametric base cabinet with any mix of drawers and door sections.
   - `4, 4, door`: two 4" drawers over a door.
   - `door`: an all-door cabinet.
   - With a plain `door` in the list, numbers are drawer openings in inches and the door section(s) share what's left. Without one, everything is a proportion (`door 20` gives a door section a share).
-- **Width** in inches. Depth and height are preset to the standard base cabinet: 24" deep (25" with the 1" top overhang) and 36" from the floor to the top surface. Change `BaseDepth` or `CabinetHeight` in Change Parameters if needed.
+- **Width** in inches.
+- **Top panel?** Yes or No.
+- **Height**, with the standard filled in:
+  - with a top: 36" from the floor to the top surface (counter height); the box is 36" less the top's thickness.
+  - without a top: 34½" box height, which leaves room for a 1½" countertop.
+- **Depth**, standard 24" filled in (25" with the 1" top overhang).
+- **Back panel?** Yes or No. Without a back, the rear mount rails sit flush with the back edge, still hold the cabinet square and fasten it to the wall, and the drawers get the extra depth.
 - **Carcass:** sides with kick notch, bottom, kick plate, back (`BasePlyThin`), top and bottom rear mount rails, front rail, top rails, top with overhang.
 - **Drawers:** box sides, front, back, bottom set in a groove, full-overlay door.
 - **Slide holes:** pilot holes in both carcass sides and both drawer sides, centred on each drawer box.

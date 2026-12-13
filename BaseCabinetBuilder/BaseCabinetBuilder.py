@@ -18,14 +18,20 @@ How to use
        and the door section(s) share whatever is left. Without one, all
        numbers are proportions of the drawer zone ("door 20" gives a door
        section a share too).
-     - the width in inches, e.g.  24
-   Depth and height are preset to the standard base cabinet: 24" deep and
-   36" from the floor to the top surface (the box is 36" less the top's
-   thickness, so the top lands at counter height).
+     - the width in inches
+     - whether to include a top (Yes/No)
+     - the height, with the standard filled in: 36" floor to top surface
+       with a top (the box is 36" less the top's thickness, so the top lands
+       at counter height), or 34 1/2" box height without one (room for a
+       1 1/2" countertop)
+     - the depth, standard 24" filled in
+     - whether to include a back panel (Yes/No). Without one the rear mount
+       rails sit flush with the back edge and the drawers get that depth.
 3. A new design is created. Everything is driven by User Parameters, so you
    can still change width, CabinetHeight, BaseDepth, ply thickness, slide,
    hinge and shelf-pin specs afterwards (Modify > Change Parameters). To change
-   the number or kind of sections, run the script again.
+   the number or kind of sections, or add/remove the top or back, run the
+   script again.
 
 Door sections: one full-overlay door, or two once the cabinet is wider than
 DOOR_SPLIT_WIDTH (decided when the script runs). Blum-style hinges: 35 mm cups
@@ -48,7 +54,11 @@ PROMPT = True                  # ask for sections/width when run from Fusion
 SECTIONS = '5, 6, 8, 10'       # top to bottom, see above
 WIDTH = 24                     # inches
 DEPTH = 24                     # standard base cabinet depth, front of carcass to back
-HEIGHT = 36                    # standard counter height: floor to top surface
+TOP = True                     # build the top panel
+BACK = True                    # build the back panel
+STD_HEIGHT_TOP = 36            # standard: floor to top surface, with a top
+STD_HEIGHT_NO_TOP = 34.5       # standard box height under a 1 1/2" countertop
+HEIGHT = STD_HEIGHT_TOP        # with a top: floor to top surface; without: box height
 DOOR_SPLIT_WIDTH = 21          # wider than this (inches) gets two doors
 HINGE_SIDE = 'left'            # hinge side for a single door, looking at the front
 MIN_DOOR_OPENING = 8           # inches
@@ -275,24 +285,64 @@ def fmt(x):
 
 
 def ask(ui):
-    global SECTIONS, WIDTH
+    """Ask for everything up front. Returns False if the user cancels."""
+    global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK
+    title = 'Base Cabinet Builder'
+
+    def number(msg, default):
+        while True:
+            v, cancelled = ui.inputBox(msg, title, fmt(default))
+            if cancelled:
+                return None
+            try:
+                x = float(v)
+                if x > 0:
+                    return x
+            except ValueError:
+                pass
+            ui.messageBox(f'"{v}" is not a positive number of inches.', title)
+
+    def yes_no(msg):
+        r = ui.messageBox(msg, title, adsk.core.MessageBoxButtonTypes.YesNoCancelButtonType,
+                          adsk.core.MessageBoxIconTypes.QuestionIconType)
+        if r == adsk.core.DialogResults.DialogCancel:
+            return None
+        return r == adsk.core.DialogResults.DialogYes
+
     v, cancelled = ui.inputBox('Sections, TOP to BOTTOM, comma separated. A number is a drawer, '
                                '"door" is a door section.\n\n'
                                '   5, 6, 8, 10   four drawers in proportion\n'
                                '   6, door        6" drawer over a door\n'
                                '   door             all door',
-                               'Base Cabinet Builder', SECTIONS)
+                               title, SECTIONS)
     if cancelled:
         return False
     SECTIONS = v
-    v, cancelled = ui.inputBox(f'Cabinet width in inches.\n\nDepth ({DEPTH}") and height ({HEIGHT}" to the top '
-                               'surface) are the standard base cabinet sizes. Change them afterwards '
-                               'in Change Parameters (BaseDepth, CabinetHeight) if you need to.\n'
-                               f'Door sections get two doors when the width is over {DOOR_SPLIT_WIDTH}".',
-                               'Base Cabinet Builder', fmt(WIDTH))
-    if cancelled:
+
+    w = number(f'Cabinet width in inches.\n\nDoor sections get two doors when the width is over '
+               f'{DOOR_SPLIT_WIDTH}".', WIDTH)
+    if w is None:
         return False
-    WIDTH = float(v)
+    top = yes_no('Include a top panel?\n\nNo = leave it open for a separate countertop.')
+    if top is None:
+        return False
+    if top:
+        h = number(f'Height in inches, floor to the top surface.\n\nStandard is {fmt(STD_HEIGHT_TOP)}" '
+                   '(counter height). The box is this less the top\'s thickness.', STD_HEIGHT_TOP)
+    else:
+        h = number(f'Box height in inches, floor to the top of the sides.\n\nStandard is '
+                   f'{fmt(STD_HEIGHT_NO_TOP)}", which puts a 1 1/2" countertop at 36".', STD_HEIGHT_NO_TOP)
+    if h is None:
+        return False
+    d = number('Depth in inches, front of the box to the back.\n\nStandard is 24" '
+               '(25" with the 1" top overhang).', DEPTH)
+    if d is None:
+        return False
+    back = yes_no('Include a back panel?\n\nNo = open back; the rear mount rails still hold the '
+                  'cabinet square and fasten it to the wall.')
+    if back is None:
+        return False
+    WIDTH, TOP, HEIGHT, DEPTH, BACK = w, top, h, d, back
     return True
 
 
@@ -316,12 +366,20 @@ def run(_context: str):
     # ---------- parameters ----------
     P('BaseWidth', f'{fmt(WIDTH)} in', comment='Side to side, outside of carcass')
     P('BaseDepth', f'{fmt(DEPTH)} in', comment='Front of carcass to back (standard 24")')
-    P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top surface (standard counter height 36")')
+    if TOP:
+        P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top surface (standard counter height 36")')
+    else:
+        P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top of the sides, no top panel (standard 34 1/2")')
     P('BaseKickHeight', '4 in')
     P('BaseKickDepth', '4 in')
     P('BasePlyThick', '0.645 in', comment='Carcass, drawer boxes, doors')
-    P('BaseHeight', 'CabinetHeight - BasePlyThick', comment='Floor to underside of top (box height)')
+    if TOP:
+        P('BaseHeight', 'CabinetHeight - BasePlyThick', comment='Floor to underside of top (box height)')
+    else:
+        P('BaseHeight', 'CabinetHeight', comment='Box height (no top panel)')
     P('BasePlyThin', '0.645 in', comment='Back panel and drawer bottoms')
+    P('BackThick', 'BasePlyThin' if BACK else '0 in',
+      comment='Back panel thickness' if BACK else 'No back panel: rails flush with the back edge')
     P('BaseFrontUpperRailWidth', '2 in')
     P('BaseTopRailWidth', '3 in')
     P('BaseRearUpperMountRailWidth', '4 in')
@@ -373,9 +431,9 @@ def run(_context: str):
     P('DrawerZoneHeight', 'DrawerZoneTop - DrawerZoneBottom')
     P('DrawerBoxX0', 'BasePlyThick + DrawerSlideWidth')
     P('DrawerBoxWidth', 'BaseWidth - 2 * ( BasePlyThick + DrawerSlideWidth )')
-    P('DrawerBoxDepth', 'BaseDepth - BasePlyThin - BasePlyThick - DrawerRearGap - DrawerSlideSetback')
+    P('DrawerBoxDepth', 'BaseDepth - BackThick - BasePlyThick - DrawerRearGap - DrawerSlideSetback')
     P('DrawerGrooveDepth', 'BasePlyThick / 2')
-    P('RearRailFront', 'BaseDepth - BasePlyThin - BasePlyThick', comment='Front face of the rear mount rails')
+    P('RearRailFront', 'BaseDepth - BackThick - BasePlyThick', comment='Front face of the rear mount rails')
 
     # ---------- sections (top to bottom) ----------
     n = len(secs)
@@ -440,8 +498,10 @@ def run(_context: str):
           'BaseKickDepth + 1 in', '-1 in', 'BaseKickHeight + 1 in')
     bottom = b.part(root, 'Bottom', inner_x0, inner_w, '0 in', 'BaseDepth', 'BaseKickHeight', 'BasePlyThick')
     kick = b.part(root, 'Kick Plate', inner_x0, inner_w, 'BaseKickDepth', 'BasePlyThick', '0 in', 'BaseKickHeight')
-    back = b.part(root, 'Back', inner_x0, inner_w, 'BaseDepth - BasePlyThin', 'BasePlyThin',
-                  'BaseKickHeight + BasePlyThick', 'BaseHeight - BaseKickHeight - BasePlyThick')
+    back = None
+    if BACK:
+        back = b.part(root, 'Back', inner_x0, inner_w, 'BaseDepth - BackThick', 'BackThick',
+                      'BaseKickHeight + BasePlyThick', 'BaseHeight - BaseKickHeight - BasePlyThick')
     brr = b.part(root, 'Bottom Rear Mount Rail', inner_x0, inner_w, rail_y, 'BasePlyThick',
                  'BaseKickHeight + BasePlyThick', 'BaseRearUpperMountRailWidth')
     trr = b.part(root, 'Top Rear Mount Rail', inner_x0, inner_w, rail_y, 'BasePlyThick',
@@ -452,15 +512,16 @@ def run(_context: str):
                  'BaseHeight - BasePlyThick', 'BasePlyThick')
     trb = b.part(root, 'Top Rail Rear', inner_x0, inner_w, f'{rail_y} - BaseTopRailWidth', 'BaseTopRailWidth',
                  'BaseHeight - BasePlyThick', 'BasePlyThick')
-    b.part(root, 'Top', '-TopOverhang', 'BaseWidth + 2 * TopOverhang', '-TopOverhang',
-           'BaseDepth + 2 * TopOverhang', 'BaseHeight', 'BasePlyThick')
+    if TOP:
+        b.part(root, 'Top', '-TopOverhang', 'BaseWidth + 2 * TopOverhang', '-TopOverhang',
+               'BaseDepth + 2 * TopOverhang', 'BaseHeight', 'BasePlyThick')
     b.group(start, 'Carcass')
 
     # ---------- confirmat screw holes ----------
     # Through each side into the ends of the panels between the sides, and up/down
     # through the bottom into the kick plate, back and bottom rear rail.
     start = b.tl.count
-    back_ok = b.ev('BasePlyThin') >= 0.5 * inch
+    back_ok = BACK and b.ev('BackThick') >= 0.5 * inch
     mid = '( BaseKickHeight + BasePlyThick / 2 )'
     rail_mid = f'( {rail_y} + BasePlyThick / 2 )'
     side_joints = [  # (name, edge part, centres as (y, z))
@@ -478,7 +539,7 @@ def run(_context: str):
                                 for y in b.spread(f'{rail_y} - BaseTopRailWidth', rail_y)]),
     ]
     if back_ok:   # between the mount rails, so back and rail screws don't crowd each other
-        side_joints.append(('Back', back, [('BaseDepth - BasePlyThin / 2', z) for z in b.spread(
+        side_joints.append(('Back', back, [('BaseDepth - BackThick / 2', z) for z in b.spread(
             'BaseKickHeight + BasePlyThick + BaseRearUpperMountRailWidth',
             'BaseHeight - BaseRearUpperMountRailWidth')]))
     screws = 0
@@ -494,7 +555,7 @@ def run(_context: str):
     screws += b.confirmat(bottom, brr, 'XY', 'Floor to rail', [(x, rail_mid) for x in xs], 'BaseKickHeight', 1)
     if back_ok:
         screws += b.confirmat(bottom, back, 'XY', 'Floor to back',
-                              [(x, 'BaseDepth - BasePlyThin / 2') for x in xs], 'BaseKickHeight', 1)
+                              [(x, 'BaseDepth - BackThick / 2') for x in xs], 'BaseKickHeight', 1)
     b.group(start, 'Confirmat holes')
 
     # inner-face bores in the carcass sides: (start, length) so they open just past the inner face
@@ -596,7 +657,8 @@ def run(_context: str):
     msg = (f'Built {n} section{"s" if n > 1 else ""}. Drawer zone {b.ev("DrawerZoneHeight") / inch:.3f}"\n'
            + '\n'.join(summary)
            + f'\n{screws} confirmat screw holes'
-           + ('' if back_ok else ' (back is too thin for confirmats - fasten it with screws or nails)'))
+           + ('' if back_ok or not BACK else ' (back is too thin for confirmats - fasten it with screws or nails)')
+           + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.')
     print(msg)
     if PROMPT:
         ui.messageBox(msg, 'Base Cabinet Builder')
