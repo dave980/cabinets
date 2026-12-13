@@ -1,0 +1,10 @@
+{
+    "autodeskProduct": "Fusion",
+    "type": "script",
+    "author": "dave980",
+    "description": {
+        "": "Drawer fronts and cabinet doors: slab, 5-piece shaker or one-piece CNC recessed, with pull holes and hinge cups"
+    },
+    "supportedOS": "windows|mac",
+    "editEnabled": true
+}

@@ -5,8 +5,8 @@ Builds a parametric base cabinet with any number of drawers at any heights.
 
 How to use
 ----------
-1. In Fusion: Utilities > Add-Ins > Scripts and Add-Ins > "+" (Create) or
-   "Link an existing script", point it at the folder holding this file, then Run.
+1. In Fusion: Utilities > Scripts and Add-Ins > "+" > "Link an existing
+   script", choose this BaseCabinetBuilder folder, then Run.
 2. You'll be asked for:
      - the drawer list, TOP to BOTTOM, e.g.  5, 6, 8, 10
        Numbers are proportions of the drawer zone. If you type inches that
