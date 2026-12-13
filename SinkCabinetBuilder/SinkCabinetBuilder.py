@@ -34,6 +34,8 @@ TOP = False
 BACK = False
 HEIGHT = 34.5          # box height without a top; 36 to the top surface with one
 DEPTH = 24
+HINGE_SIDE = 'left'    # single door (21" wide or less): hinge side, looking at the front
+DOOR_SPLIT_WIDTH = 21  # matches BaseCabinetBuilder
 
 
 def load(name):
@@ -50,7 +52,7 @@ def fmt(x):
 
 
 def ask(ui):
-    global WIDTH, FALSE_FRONT, TOP, BACK, HEIGHT, DEPTH
+    global WIDTH, FALSE_FRONT, TOP, BACK, HEIGHT, DEPTH, HINGE_SIDE
 
     def number(msg, default):
         while True:
@@ -76,6 +78,19 @@ def ask(ui):
                'Two doors over 21".', WIDTH)
     if w is None:
         return False
+    hinge = HINGE_SIDE
+    if w <= DOOR_SPLIT_WIDTH:                              # one door: ask which way it opens
+        while True:
+            v, cancelled = ui.inputBox('Which side are the hinges on, looking at the front of the cabinet?\n\n'
+                   'left  = hinges on the left, door swings open to the left (pull on the right)\n'
+                   'right = hinges on the right, door swings open to the right (pull on the left)', TITLE, HINGE_SIDE)
+            if cancelled:
+                return False
+            v = v.strip().lower()
+            if v in ('left', 'right', 'l', 'r'):
+                hinge = 'left' if v.startswith('l') else 'right'
+                break
+            ui.messageBox('Please type left or right.', TITLE)
     ff = number('False front height in inches (the opening above the doors).\n\n'
                 'Typical: 6" to 7" - check it clears your sink bowl.', FALSE_FRONT)
     if ff is None:
@@ -93,7 +108,7 @@ def ask(ui):
     back = yes_no('Include a back panel?\n\nUsually No for a sink, so the plumbing can come through.')
     if back is None:
         return False
-    WIDTH, FALSE_FRONT, TOP, HEIGHT, DEPTH, BACK = w, ff, top, h, d, back
+    WIDTH, FALSE_FRONT, TOP, HEIGHT, DEPTH, BACK, HINGE_SIDE = w, ff, top, h, d, back, hinge
     return True
 
 
@@ -107,6 +122,7 @@ def run(_context: str):
     m.TOP, m.BACK = TOP, BACK
     m.SHELF = False
     m.NAME = 'Sink base'
+    m.HINGE_SIDE = HINGE_SIDE
     msg = m.run('')
     msg = 'Sink base: false front over doors, no shelf.\n\n' + (msg or '')
     print(msg)

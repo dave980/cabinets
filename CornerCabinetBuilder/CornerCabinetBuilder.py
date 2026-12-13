@@ -156,7 +156,8 @@ def run(_context: str):
     m.BLIND = BLIND
     m.BLIND_DOOR_WIDTH = DOOR_WIDTH or std['door']
     msg = m.run('')
-    msg = (f'Blind corner {KIND}, {BLIND} side blind.\n'
+    hinge = 'right' if BLIND == 'left' else 'left'
+    msg = (f'Blind corner {KIND}, {BLIND} side blind, door hinged on the {hinge} (open) side.\n'
            'Fit a 2"-3" filler on the cabinet that meets the blind panel.\n\n' + (msg or ''))
     print(msg)
     if PROMPT:

@@ -300,12 +300,25 @@ def hardware_list(title, rows):
 
 
 def ask(ui):
-    global WIDTH, HEIGHT
+    global WIDTH, HEIGHT, HINGE_SIDE
+    title = 'Upper Cabinet Builder'
     v, cancelled = ui.inputBox(f'Cabinet width in inches.\nDoors: one up to {DOOR_SPLIT_WIDTH}", two above that.',
-                               'Upper Cabinet Builder', fmt(WIDTH))
+                               title, fmt(WIDTH))
     if cancelled:
         return False
     WIDTH = float(v)
+    if not BLIND and WIDTH <= DOOR_SPLIT_WIDTH:            # one door: ask which way it opens
+        while True:
+            v, cancelled = ui.inputBox('Which side are the hinges on, looking at the front of the cabinet?\n\n'
+                   'left  = hinges on the left, door swings open to the left (pull on the right)\n'
+                   'right = hinges on the right, door swings open to the right (pull on the left)', title, HINGE_SIDE)
+            if cancelled:
+                return False
+            v = v.strip().lower()
+            if v in ('left', 'right', 'l', 'r'):
+                HINGE_SIDE = 'left' if v.startswith('l') else 'right'
+                break
+            ui.messageBox('Please type left or right.', title)
     v, cancelled = ui.inputBox(f'Cabinet height in inches (standard 30, 36 or 42).\n'
                                f'Depth is preset to the standard {DEPTH}"; change CabinetDepth in '
                                'Change Parameters if you need to.',
@@ -500,7 +513,9 @@ def run(_context: str):
 
     app.activeViewport.fit()
     msg = (f'Built a {fmt(WIDTH)}" x {fmt(HEIGHT)}" upper cabinet, {b.ev(D) / inch:.3g}" deep.\n'
-           f'{len(leaves)} door{"s" if len(leaves) > 1 else ""}, {len(hz)} hinges per door, {shelf_note}.\n'
+           f'{len(leaves)} door{"s" if len(leaves) > 1 else ""}'
+           + (f' hinged on the {leaves[0][3]}' if len(leaves) == 1 else '')
+           + f', {len(hz)} hinges per door, {shelf_note}.\n'
            f'{screws} confirmat screw holes'
            + ('' if back_ok else ' (back is too thin for confirmats - fasten it with screws or nails)'))
 

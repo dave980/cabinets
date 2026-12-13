@@ -355,7 +355,7 @@ def hardware_list(title, rows):
 
 def ask(ui):
     """Ask for everything up front. Returns False if the user cancels."""
-    global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK
+    global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK, HINGE_SIDE
     title = 'Base Cabinet Builder'
 
     def number(msg, default):
@@ -378,6 +378,16 @@ def ask(ui):
             return None
         return r == adsk.core.DialogResults.DialogYes
 
+    def left_right(msg, default):
+        while True:
+            v, cancelled = ui.inputBox(msg, title, default)
+            if cancelled:
+                return None
+            v = v.strip().lower()
+            if v in ('left', 'right', 'l', 'r'):
+                return 'left' if v.startswith('l') else 'right'
+            ui.messageBox('Please type left or right.', title)
+
     v, cancelled = ui.inputBox('Sections, TOP to BOTTOM, comma separated. A number is a drawer, '
                                '"door" is a door section.\n\n'
                                '   5, 6, 8, 10   four drawers in proportion\n'
@@ -392,6 +402,14 @@ def ask(ui):
                f'{DOOR_SPLIT_WIDTH}".', WIDTH)
     if w is None:
         return False
+    hinge = HINGE_SIDE
+    has_door = any(k == 'door' for k, _ in parse_sections(SECTIONS))
+    if has_door and not BLIND and w <= DOOR_SPLIT_WIDTH:     # one door: ask which way it opens
+        hinge = left_right('Which side are the hinges on, looking at the front of the cabinet?\n\n'
+                   'left  = hinges on the left, door swings open to the left (pull on the right)\n'
+                   'right = hinges on the right, door swings open to the right (pull on the left)', HINGE_SIDE)
+        if hinge is None:
+            return False
     top = yes_no('Include a top panel?\n\nNo = leave it open for a separate countertop.')
     if top is None:
         return False
@@ -411,7 +429,7 @@ def ask(ui):
                   'cabinet square and fasten it to the wall.')
     if back is None:
         return False
-    WIDTH, TOP, HEIGHT, DEPTH, BACK = w, top, h, d, back
+    WIDTH, TOP, HEIGHT, DEPTH, BACK, HINGE_SIDE = w, top, h, d, back, hinge
     return True
 
 
@@ -753,7 +771,8 @@ def run(_context: str):
                    'ShelfFrontSetback', f'{rail_y} - ShelfRearClear - ShelfFrontSetback', rest_z, 'BasePlyThick')
             shelf = f', shelf on {rows} rows of pin holes'
             n_shelves += 1
-        summary.append(f'{i}: {len(leaves)} door{"s" if len(leaves) > 1 else ""}, '
+        swing = f', hinged on the {leaves[0][3]}' if len(leaves) == 1 else ', pair of doors'
+        summary.append(f'{i}: {len(leaves)} door{"s" if len(leaves) > 1 else ""}{swing}, '
                        f'opening {b.ev(O) / inch:.3f}", {len(hz)} hinges per door{shelf}')
         b.group(start, f'Door Section {i}')
 

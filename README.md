@@ -25,6 +25,7 @@ Builds a parametric base cabinet with any mix of drawers and door sections.
   - with a top: 36" from the floor to the top surface (counter height); the box is 36" less the top's thickness.
   - without a top: 34½" box height, which leaves room for a 1½" countertop.
 - **Depth**, standard 24" filled in (25" with the 1" top overhang).
+- **Hinge side** (only when the cabinet gets a single door): left or right, looking at the front. Hinges on the left means the door swings open to the left.
 - **Back panel?** Yes or No. Without a back, the rear mount rails sit flush with the back edge, still hold the cabinet square and fasten it to the wall, and the drawers get the extra depth.
 - **Carcass:** sides with kick notch, bottom, kick plate, back (`BasePlyThin`), top and bottom rear mount rails, front rail, top rails, top with overhang.
 - **Drawers:** box sides, front, back, bottom set in a groove, full-overlay door.
