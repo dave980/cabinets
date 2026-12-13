@@ -2,9 +2,9 @@
 
 Fusion scripts for garage cabinets. Each script is in its own folder, the way Fusion expects.
 
-**Toolbar buttons (recommended):** install the `CabinetTools` add-in once. In Fusion press **Shift+S** (Scripts and Add-Ins), go to the **Add-Ins** tab, click **"+"**, and link the `CabinetTools` folder in this repo. Tick **Run on Startup** and click **Run**. A **Cabinets** panel appears on the Design workspace's **Solid** tab with three buttons: **Base Cabinet**, **Upper Cabinet** and **Door / Drawer Front**. The buttons run the scripts straight from this repo, so a `git pull` updates them. Keep `CabinetTools` inside the repo, next to the script folders.
+**Toolbar buttons (recommended):** install the `CabinetTools` add-in once. In Fusion press **Shift+S** (Scripts and Add-Ins), go to the **Add-Ins** tab, click **"+"**, and link the `CabinetTools` folder in this repo. Tick **Run on Startup** and click **Run**. A **Cabinets** panel appears on the Design workspace's **Solid** tab with buttons for **Base Cabinet**, **Upper Cabinet**, **Corner Cabinet**, **Sink Cabinet** and **Door / Drawer Front**. The buttons run the scripts straight from this repo, so a `git pull` updates them. Keep `CabinetTools` inside the repo, next to the script folders.
 
-**Or run a script directly:** **Shift+S → Scripts tab → "+" → Link an existing script**, choose the script's folder (`BaseCabinetBuilder`, `UpperCabinetBuilder` or `DoorBuilder`), then **Run**.
+**Or run a script directly:** **Shift+S → Scripts tab → "+" → Link an existing script**, choose the script's folder, then **Run**.
 
 Each run makes a new design and doesn't touch open ones.
 
@@ -17,6 +17,7 @@ Builds a parametric base cabinet with any mix of drawers and door sections.
   - `6, door`: a 6" drawer opening over a door that fills the rest.
   - `4, 4, door`: two 4" drawers over a door.
   - `door`: an all-door cabinet.
+  - `false 6, door`: a 6" fixed false front (no drawer box) over a door, as on a sink base.
   - With a plain `door` in the list, numbers are drawer openings in inches and the door section(s) share what's left. Without one, everything is a proportion (`door 20` gives a door section a share).
 - **Width** in inches.
 - **Top panel?** Yes or No.
@@ -54,6 +55,21 @@ At the end of every run, all three scripts list the hardware that cabinet or set
 - **Doors / drawer fronts:** pulls or knobs with machine screws sized to the front's thickness, plus hinges, plates and screws for doors.
 
 The counts match what the script drilled. Wall screws are an estimate (one per stud per rail, assuming 16" stud spacing).
+
+## CornerCabinetBuilder
+
+Builds a **blind corner** cabinet, base or upper. The cabinet runs into the corner, and the cabinet on the other wall butts against its face and hides one end (the blind side). The open side gets one door; the blind side gets a fixed blind panel in line with the door. The shelf runs the full width, so the space behind the blind panel is still usable.
+
+- Asks: base or upper, which side is blind, width (standard base 36"-45", upper 24"-36"), door width (base 15"-18", upper 12"-15"), then the same top/height/depth/back questions as the base or upper script.
+- Fit a 2"-3" filler on the cabinet that meets the blind panel so the door and pulls clear it.
+- It uses `BaseCabinetBuilder` / `UpperCabinetBuilder` for the building, so keep it in the repo next to them. Construction, holes and the hardware list match those cabinets.
+
+## SinkCabinetBuilder
+
+Builds a sink base: a fixed false front across the top, doors below, and no shelf. By default it also has no top (the countertop and sink go on top) and no back (open for the plumbing). The rear mount rails still hold it square and fasten it to the wall.
+
+- Asks: width (standard 30", 33" or 36"; two doors over 21"), false front height (typically 6"-7"), top (usually No), height, depth, back (usually No).
+- It uses `BaseCabinetBuilder` for the building; keep it in the repo next to it.
 
 ## UpperCabinetBuilder
 
