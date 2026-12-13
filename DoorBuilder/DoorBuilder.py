@@ -34,7 +34,8 @@ Fronts lie flat, face up, the way they sit on the CNC:
 X = width, Y = height (bottom edge at Y=0), Z = thickness (face at the top).
 
 Matching BaseCabinetBuilder: drawer front width = BaseWidth, height =
-DrawerNOpening - DoorGap (both shown in that design's parameters).
+SectionNOpening - DoorGap (both shown in that design's parameters).
+Two-door sections: width = BaseWidth / 2 - DoorGap / 2.
 """
 import adsk.core, adsk.fusion
 

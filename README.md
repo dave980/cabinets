@@ -6,13 +6,22 @@ Fusion scripts for garage cabinets. Each script is in its own folder, the way Fu
 
 ## BaseCabinetBuilder
 
-Builds a parametric base cabinet with any number of drawers at any heights.
+Builds a parametric base cabinet with any mix of drawers and door sections.
 
-- **Drawer list:** top to bottom, e.g. `5, 6, 8, 10`. The numbers are proportions of the drawer zone. Inches that add up to the zone height (28.71" on the standard cabinet) give exact sizes.
+- **Sections**, top to bottom. A number is a drawer, `door` is a door section:
+  - `5, 6, 8, 10`: four drawers, sized in proportion. Inches that add up to the drawer zone (28.71" on the standard cabinet) give exact sizes.
+  - `6, door`: a 6" drawer opening over a door that fills the rest.
+  - `4, 4, door`: two 4" drawers over a door.
+  - `door`: an all-door cabinet.
+  - With a plain `door` in the list, numbers are drawer openings in inches and the door section(s) share what's left. Without one, everything is a proportion (`door 20` gives a door section a share).
 - **Width** in inches. Depth and height are preset to the standard base cabinet: 24" deep (25" with the 1" top overhang) and 36" from the floor to the top surface. Change `BaseDepth` or `CabinetHeight` in Change Parameters if needed.
 - **Carcass:** sides with kick notch, bottom, kick plate, back (`BasePlyThin`), top and bottom rear mount rails, front rail, top rails, top with overhang.
 - **Drawers:** box sides, front, back, bottom set in a groove, full-overlay door.
 - **Slide holes:** pilot holes in both carcass sides and both drawer sides, centred on each drawer box.
+- **Door sections:**
+  - **Doors:** one full-overlay door, or two once the cabinet is wider than 21" (`DOOR_SPLIT_WIDTH` at the top of the script; decided when the script runs). A single door hinges on the left (`HINGE_SIDE`).
+  - **Blum-style hinges:** 35 mm cups, 12.5 mm deep, 22.5 mm from the door's hinge edge, 3½" from the top and bottom (a third hinge on doors over 40"). Mounting plate pilot holes in the carcass side, 37 mm back from the front, two per plate 32 mm apart, lined up with the cups. Plate holes are 5 mm for Euro screws; set `HingePlateHoleDia` to 1/8" for wood screws.
+  - **Adjustable shelf:** a shelf on 5 mm pins, with two rows of pin holes (32 mm apart, 2" from the front and from the rear rail) in both sides. The shelf starts on the middle pins. Sections under 12" get no shelf.
 - **Confirmat holes (7 × 50 mm):** a 7 mm clearance hole with a 10 mm, 90° countersink through the face panel, and a 5 mm pilot about 36 mm deep into the edge of the mating panel.
   - Through each side into the bottom, kick plate, back, both rear mount rails, the front rail and both top rails.
   - Down through the floor into the kick plate, and up from under the floor into the back and the bottom rear rail.
@@ -20,9 +29,9 @@ Builds a parametric base cabinet with any number of drawers at any heights.
   - Sizes are parameters (`ConfirmatLength`, `ConfirmatShankHole`, `ConfirmatPilot`, `ConfirmatHeadDia`). The number of screws in a joint is set when the script runs.
   - If `BasePlyThin` is under ½", the back gets no confirmats.
   - The top isn't drilled. Fasten it from below through the top rails.
-- **Checks:** stops with a message if a drawer box would be too short for the slides, or the cabinet too shallow or narrow.
+- **Checks:** stops with a message if a drawer box would be too short for the slides, a door section is under 8", or the cabinet is too shallow or narrow.
 
-Width, depth, height, ply thickness, slide specs, gaps and each `DrawerNWeight` can be changed afterwards in **Modify → Change Parameters**. To change the number of drawers, run it again.
+Width, depth, height, ply thickness, slide, hinge and shelf-pin specs, gaps and section sizes (`SectionNOpening`, or `SectionNWeight` in proportion mode) can be changed afterwards in **Modify → Change Parameters**. To change the number or kind of sections, or switch between one and two doors, run it again.
 
 Layout: X = width (left side at X=0), Y = depth (carcass front at Y=0), Z = height (floor at Z=0). Doors sit in front of Y=0.
 
@@ -45,4 +54,4 @@ Holes:
 
 Every piece is its own component for cut lists. Sizes (`FrontWidth`, `Front1Height`, `FrontThick`, `StileWidth`, `RailWidth`, `PullCC`, `HingeFromEnd`, ...) are User Parameters.
 
-To match BaseCabinetBuilder: drawer front width = `BaseWidth`, height = `DrawerNOpening - DoorGap`.
+To match BaseCabinetBuilder: drawer front width = `BaseWidth`, height = `SectionNOpening - DoorGap`. For two-door sections, door width = `BaseWidth / 2 - DoorGap / 2`.

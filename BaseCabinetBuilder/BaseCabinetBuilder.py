@@ -1,25 +1,37 @@
 """
 Base Cabinet Builder for Autodesk Fusion
 =========================================
-Builds a parametric base cabinet with any number of drawers at any heights.
+Builds a parametric base cabinet with any mix of drawers and door sections.
 
 How to use
 ----------
 1. In Fusion: Utilities > Scripts and Add-Ins > "+" > "Link an existing
    script", choose this BaseCabinetBuilder folder, then Run.
 2. You'll be asked for:
-     - the drawer list, TOP to BOTTOM, e.g.  5, 6, 8, 10
-       Numbers are proportions of the drawer zone. If you type inches that
-       add up to the zone height (28.71" on a standard cabinet with the default
-       kick, bottom and front rail), you get exactly those inches.
+     - the sections, TOP to BOTTOM, comma separated. A number is a drawer,
+       "door" is a door section:
+         5, 6, 8, 10      four drawers, sized in proportion 5:6:8:10
+         6, door          a 6" drawer opening over a door that fills the rest
+         door             an all-door cabinet
+         4, 4, door       two 4" drawers over a door
+       With a plain "door" in the list, numbers are drawer openings in inches
+       and the door section(s) share whatever is left. Without one, all
+       numbers are proportions of the drawer zone ("door 20" gives a door
+       section a share too).
      - the width in inches, e.g.  24
    Depth and height are preset to the standard base cabinet: 24" deep and
    36" from the floor to the top surface (the box is 36" less the top's
    thickness, so the top lands at counter height).
 3. A new design is created. Everything is driven by User Parameters, so you
-   can still change width, CabinetHeight, BaseDepth, ply thickness, slide specs and each
-   DrawerNWeight afterwards (Modify > Change Parameters). To change the NUMBER
-   of drawers, run the script again.
+   can still change width, CabinetHeight, BaseDepth, ply thickness, slide,
+   hinge and shelf-pin specs afterwards (Modify > Change Parameters). To change
+   the number or kind of sections, run the script again.
+
+Door sections: one full-overlay door, or two once the cabinet is wider than
+DOOR_SPLIT_WIDTH (decided when the script runs). Blum-style hinges: 35 mm cups
+in the door backs, mounting plate pilot holes in the carcass side 37 mm from
+the front, 32 mm apart. An adjustable shelf sits on 5 mm pins with two rows of
+pin holes (32 mm spacing) in each side.
 
 The carcass is drilled for 7 x 50 mm confirmat screws: countersunk clearance
 holes through the sides (and the floor) and pilot holes into the mating edges.
@@ -32,13 +44,16 @@ import math
 import adsk.core, adsk.fusion
 
 CSK_TAPER = '-45 deg'          # 90 degree countersink: narrows going into the panel
-PROMPT = True                # ask for drawers/size when run from Fusion
-DRAWERS = [5, 6, 8, 10]       # top to bottom, proportions of drawer zone
-WIDTH = 24                    # inches
-DEPTH = 24                    # standard base cabinet depth, front of carcass to back
-HEIGHT = 36                   # standard counter height: floor to top surface
+PROMPT = True                  # ask for sections/width when run from Fusion
+SECTIONS = '5, 6, 8, 10'       # top to bottom, see above
+WIDTH = 24                     # inches
+DEPTH = 24                     # standard base cabinet depth, front of carcass to back
+HEIGHT = 36                    # standard counter height: floor to top surface
+DOOR_SPLIT_WIDTH = 21          # wider than this (inches) gets two doors
+HINGE_SIDE = 'left'            # hinge side for a single door, looking at the front
+MIN_DOOR_OPENING = 8           # inches
 
-A = '50 in'                   # sketch anchor offset (keeps dimensions positive)
+A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
 A_CM = 127.0
 
 NEW = adsk.fusion.FeatureOperations.NewBodyFeatureOperation
@@ -54,7 +69,24 @@ def vi(expr):
 def mp(kind, u, v):
     if kind == 'XY':
         return adsk.core.Point3D.create(u, v, 0)
+    if kind == 'XZ':
+        return adsk.core.Point3D.create(u, 0, v)
     return adsk.core.Point3D.create(0, u, v)          # YZ plane: u = Y, v = Z
+
+
+def parse_sections(text):
+    """'6, door' -> [('drawer', 6.0), ('door', None)]"""
+    out = []
+    for tok in text.replace(';', ',').split(','):
+        t = tok.strip().lower()
+        if not t:
+            continue
+        if t.startswith('door'):
+            rest = t[4:].strip()
+            out.append(('door', float(rest) if rest else None))
+        else:
+            out.append(('drawer', float(t)))
+    return out
 
 
 class Builder:
@@ -72,7 +104,8 @@ class Builder:
 
     # ---------- sketch helpers ----------
     def setup_sketch(self, comp, kind, name):
-        plane = comp.xYConstructionPlane if kind == 'XY' else comp.yZConstructionPlane
+        plane = {'XY': comp.xYConstructionPlane, 'XZ': comp.xZConstructionPlane,
+                 'YZ': comp.yZConstructionPlane}[kind]
         sk = comp.sketches.add(plane)
         sk.name = name
         o = sk.modelToSketchSpace(mp(kind, 0, 0))
@@ -82,7 +115,7 @@ class Builder:
         anc = sk.sketchPoints.add(sk.modelToSketchSpace(mp(kind, -A_CM, -A_CM)))
         anc.isFixed = True
         n = sk.xDirection.crossProduct(sk.yDirection)
-        s = n.z if kind == 'XY' else n.x
+        s = {'XY': n.z, 'XZ': n.y, 'YZ': n.x}[kind]
         return sk, anc, uo, vo, (1 if s > 0 else -1)
 
     @staticmethod
@@ -151,43 +184,49 @@ class Builder:
 
     def circles(self, comp, kind, name, centers, dia):
         """Sketch equal circles at (u, v) centres. A circle that shares a
-        coordinate with the first is lined up with it rather than dimensioned
-        (a second dimension to the same value over-constrains the sketch)."""
+        coordinate with one already placed is lined up with it rather than
+        dimensioned (a second dimension to the same value over-constrains)."""
         sk, anc, uo, vo, sg = self.setup_sketch(comp, kind, name)
         sk.isComputeDeferred = True
         dims = sk.sketchDimensions
         geo = sk.geometricConstraints
         r = self.ev(dia) / 2
         ag = anc.geometry
+        placed = []                      # (U, V, sketch point)
         first = None
+        # constraint that lines two points up along u (same v) / along v (same u)
+        same_v = geo.addHorizontalPoints if vo == VERT else geo.addVerticalPoints
+        same_u = geo.addVerticalPoints if uo == HORIZ else geo.addHorizontalPoints
         for ue, ve in centers:
             U, V = self.ev(ue), self.ev(ve)
             c = sk.sketchCurves.sketchCircles.addByCenterRadius(sk.modelToSketchSpace(mp(kind, U, V)), r)
             cp = c.centerSketchPoint
             tpt = self.tp(ag, cp.geometry)
-            if first is None:
-                dims.addDistanceDimension(anc, cp, uo, tpt).parameter.expression = f'( {ue} ) + {A}'
+            pv = next((p for (pu_, pv_, p) in placed if abs(pv_ - V) < 1e-6), None)
+            pu = next((p for (pu_, pv_, p) in placed if abs(pu_ - U) < 1e-6), None)
+            if pv:
+                same_v(pv, cp)
+            else:
                 dims.addDistanceDimension(anc, cp, vo, tpt).parameter.expression = f'( {ve} ) + {A}'
-                dims.addDiameterDimension(c, self.tp(cp.geometry, cp.geometry)).parameter.expression = dia
-                first, fU, fV = c, U, V
-                continue
-            fp = first.centerSketchPoint
-            if abs(V - fV) < 1e-6:          # same v: line up across v, dimension u
-                (geo.addHorizontalPoints if vo == VERT else geo.addVerticalPoints)(fp, cp)
-                dims.addDistanceDimension(anc, cp, uo, tpt).parameter.expression = f'( {ue} ) + {A}'
-            elif abs(U - fU) < 1e-6:        # same u: line up across u, dimension v
-                (geo.addVerticalPoints if uo == HORIZ else geo.addHorizontalPoints)(fp, cp)
-                dims.addDistanceDimension(anc, cp, vo, tpt).parameter.expression = f'( {ve} ) + {A}'
+            if pu:
+                same_u(pu, cp)
             else:
                 dims.addDistanceDimension(anc, cp, uo, tpt).parameter.expression = f'( {ue} ) + {A}'
-                dims.addDistanceDimension(anc, cp, vo, tpt).parameter.expression = f'( {ve} ) + {A}'
-            geo.addEqual(first, c)
+            if first is None:
+                dims.addDiameterDimension(c, self.tp(cp.geometry, cp.geometry)).parameter.expression = dia
+                first = c
+            else:
+                geo.addEqual(first, c)
+            placed.append((U, V, cp))
         sk.isComputeDeferred = False
         return sk, sg
 
+    def bore(self, comp, body, kind, name, centers, dia, w0, dw, axis_dir=1):
+        sk, sg = self.circles(comp, kind, name, centers, dia)
+        self.extrude(comp, sk, sg, w0, dw, CUT, [body], axis_dir)
+
     def holes(self, comp, body, name, centers, x0, dx):
-        sk, sg = self.circles(comp, 'YZ', name, centers, 'SlidePilotDia')
-        self.extrude(comp, sk, sg, x0, dx, CUT, [body])
+        self.bore(comp, body, 'YZ', name, centers, 'SlidePilotDia', x0, dx)
 
     def spread(self, s, e):
         """Confirmat positions along a span from s to e (model expressions)."""
@@ -231,17 +270,25 @@ class Builder:
         g.name = name
 
 
+def fmt(x):
+    return ('%.4f' % x).rstrip('0').rstrip('.')
+
+
 def ask(ui):
-    global DRAWERS, WIDTH
-    v, cancelled = ui.inputBox('Drawer sizes, TOP to BOTTOM, comma separated.\n'
-                               'Proportions, or inches that add up to the drawer zone.',
-                               'Base Cabinet Builder', ', '.join(str(d) for d in DRAWERS))
+    global SECTIONS, WIDTH
+    v, cancelled = ui.inputBox('Sections, TOP to BOTTOM, comma separated. A number is a drawer, '
+                               '"door" is a door section.\n\n'
+                               '   5, 6, 8, 10   four drawers in proportion\n'
+                               '   6, door        6" drawer over a door\n'
+                               '   door             all door',
+                               'Base Cabinet Builder', SECTIONS)
     if cancelled:
         return False
-    DRAWERS = [float(x) for x in v.replace(';', ',').split(',') if x.strip()]
+    SECTIONS = v
     v, cancelled = ui.inputBox(f'Cabinet width in inches.\n\nDepth ({DEPTH}") and height ({HEIGHT}" to the top '
                                'surface) are the standard base cabinet sizes. Change them afterwards '
-                               'in Change Parameters (BaseDepth, CabinetHeight) if you need to.',
+                               'in Change Parameters (BaseDepth, CabinetHeight) if you need to.\n'
+                               f'Door sections get two doors when the width is over {DOOR_SPLIT_WIDTH}".',
                                'Base Cabinet Builder', fmt(WIDTH))
     if cancelled:
         return False
@@ -249,17 +296,15 @@ def ask(ui):
     return True
 
 
-def fmt(x):
-    return ('%.4f' % x).rstrip('0').rstrip('.')
-
-
 def run(_context: str):
     app = adsk.core.Application.get()
     ui = app.userInterface
     if PROMPT and not ask(ui):
         return
-    if not DRAWERS or any(d <= 0 for d in DRAWERS) or min(WIDTH, DEPTH, HEIGHT) <= 0:
-        raise ValueError('Need at least one positive drawer size and a positive width.')
+    secs = parse_sections(SECTIONS)
+    if not secs or any(v is not None and v <= 0 for _, v in secs) or min(WIDTH, DEPTH, HEIGHT) <= 0:
+        raise ValueError('Need at least one section, positive sizes and a positive width.')
+    flex = any(k == 'door' and v is None for k, v in secs)       # inches + doors fill the rest
 
     app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
     design = adsk.fusion.Design.cast(app.activeProduct)
@@ -267,6 +312,7 @@ def run(_context: str):
     root = design.rootComponent
     b = Builder(design)
     P = b.param
+
     # ---------- parameters ----------
     P('BaseWidth', f'{fmt(WIDTH)} in', comment='Side to side, outside of carcass')
     P('BaseDepth', f'{fmt(DEPTH)} in', comment='Front of carcass to back (standard 24")')
@@ -281,7 +327,7 @@ def run(_context: str):
     P('BaseRearUpperMountRailWidth', '4 in')
     P('TopOverhang', '1 in')
     P('wiggle', '( 1 / 64 ) * 1 in', comment='Glue room in joints')
-    P('DoorGap', '0.125 in', comment='Gap between drawer fronts')
+    P('DoorGap', '0.125 in', comment='Gap between drawer fronts and doors')
     P('DrawerSlideLength', '19.625 in')
     P('DrawerSlideHeight', '1.375 in')
     P('DrawerSlideWidth', '0.4375 in', comment='Clearance per side for the slide')
@@ -304,6 +350,23 @@ def run(_context: str):
     P('ConfirmatHeadDia', '10 mm', comment='Countersink diameter at the face')
     P('ConfirmatEdgeInset', '2 in', comment='End of a joint to the first screw')
     P('ConfirmatMaxSpacing', '8 in', comment='Most space between screws')
+    P('HingeCupDia', '35 mm', comment='Blum-style cup hinge')
+    P('HingeCupDepth', '12.5 mm')
+    P('HingeCupInset', '22.5 mm', comment='Door hinge edge to cup centre')
+    P('HingeFromEnd', '3.5 in', comment='Door top/bottom edge to cup centre')
+    P('HingePlateSetback', '37 mm', comment='Carcass front edge to mounting plate screws')
+    P('HingePlateHoleSpacing', '32 mm', comment='Mounting plate screws, vertical centres')
+    P('HingePlateHoleDia', '5 mm', comment='5 mm for Euro screws, 1/8" pilot for wood screws')
+    P('HingePlateHoleDepth', '12 mm')
+    P('ShelfPinDia', '5 mm')
+    P('ShelfPinDepth', '10 mm')
+    P('ShelfPinSpacing', '32 mm', comment='Vertical spacing of shelf pin holes')
+    P('ShelfPinFromFront', '2 in', comment='Carcass front edge to front row of pin holes')
+    P('ShelfPinFromBack', '2 in', comment='Rear mount rail to back row of pin holes')
+    P('ShelfPinEndInset', '3 in', comment='Door section top/bottom to first pin hole')
+    P('ShelfClear', '( 1 / 32 ) * 1 in', comment='Shelf clearance per side')
+    P('ShelfFrontSetback', '0.25 in', comment='Carcass front to shelf front')
+    P('ShelfRearClear', '0.25 in', comment='Shelf back to rear mount rail')
     # derived
     P('DrawerZoneBottom', 'BaseKickHeight + BasePlyThick')
     P('DrawerZoneTop', 'BaseHeight - BaseFrontUpperRailWidth')
@@ -312,33 +375,54 @@ def run(_context: str):
     P('DrawerBoxWidth', 'BaseWidth - 2 * ( BasePlyThick + DrawerSlideWidth )')
     P('DrawerBoxDepth', 'BaseDepth - BasePlyThin - BasePlyThick - DrawerRearGap - DrawerSlideSetback')
     P('DrawerGrooveDepth', 'BasePlyThick / 2')
-    n = len(DRAWERS)
-    for i, w in enumerate(DRAWERS, 1):
-        P(f'Drawer{i}Weight', fmt(w), '', comment=f'Drawer {i} (from top) share of drawer zone')
-    P('DrawerWeightTotal', ' + '.join(f'Drawer{i}Weight' for i in range(1, n + 1)), '')
-    for i in range(1, n + 1):
-        P(f'Drawer{i}Opening', f'DrawerZoneHeight * Drawer{i}Weight / DrawerWeightTotal')
-        above = 'DrawerZoneTop' if i == 1 else f'Drawer{i - 1}Bottom'
-        P(f'Drawer{i}Bottom', f'{above} - Drawer{i}Opening')
-        P(f'Drawer{i}BoxZ', f'Drawer{i}Bottom + DrawerBoxBottomClear')
-        P(f'Drawer{i}BoxHeight', f'Drawer{i}Opening - DrawerBoxBottomClear - DrawerBoxTopClear')
-        P(f'Drawer{i}SlideZ', f'Drawer{i}BoxZ + Drawer{i}BoxHeight / 2', comment='Slide centreline')
+    P('RearRailFront', 'BaseDepth - BasePlyThin - BasePlyThick', comment='Front face of the rear mount rails')
+
+    # ---------- sections (top to bottom) ----------
+    n = len(secs)
+    if flex:
+        fixed = [i for i, (k, v) in enumerate(secs, 1) if v is not None]
+        doors = [i for i, (k, v) in enumerate(secs, 1) if v is None]
+        for i in fixed:
+            P(f'Section{i}Opening', f'{fmt(secs[i - 1][1])} in', comment=f'Section {i} ({secs[i - 1][0]}) opening')
+        rest = ' + '.join(f'Section{i}Opening' for i in fixed) or '0 in'
+        for i in doors:
+            P(f'Section{i}Opening', f'( DrawerZoneHeight - ( {rest} ) ) / {len(doors)}',
+              comment=f'Section {i} (door): what is left over')
+    else:
+        for i, (k, v) in enumerate(secs, 1):
+            P(f'Section{i}Weight', fmt(v), '', comment=f'Section {i} ({k}) share of the drawer zone')
+        P('SectionWeightTotal', ' + '.join(f'Section{i}Weight' for i in range(1, n + 1)), '')
+        for i in range(1, n + 1):
+            P(f'Section{i}Opening', f'DrawerZoneHeight * Section{i}Weight / SectionWeightTotal')
+    for i, (k, v) in enumerate(secs, 1):
+        above = 'DrawerZoneTop' if i == 1 else f'Section{i - 1}Bottom'
+        P(f'Section{i}Bottom', f'{above} - Section{i}Opening')
+        if k == 'drawer':
+            P(f'Section{i}BoxZ', f'Section{i}Bottom + DrawerBoxBottomClear')
+            P(f'Section{i}BoxHeight', f'Section{i}Opening - DrawerBoxBottomClear - DrawerBoxTopClear')
+            P(f'Section{i}SlideZ', f'Section{i}BoxZ + Section{i}BoxHeight / 2', comment='Slide centreline')
 
     # ---------- sanity checks before building ----------
     inch = 2.54
     problems = []
     min_box = max(b.ev('DrawerSlideHeight'),
                   b.ev('DrawerBottomUp + BasePlyThin + wiggle')) + 0.25 * inch
-    for i in range(1, n + 1):
-        bh = b.ev(f'Drawer{i}BoxHeight')
-        if bh < min_box:
-            problems.append(f'Drawer {i}: box would be {bh / inch:.2f}" tall, needs at least {min_box / inch:.2f}"')
-    if b.ev('DrawerBoxDepth') < b.ev('DrawerSlideLength'):
+    for i, (k, v) in enumerate(secs, 1):
+        op = b.ev(f'Section{i}Opening')
+        if k == 'drawer' and b.ev(f'Section{i}BoxHeight') < min_box:
+            problems.append(f'Section {i} (drawer): box would be {b.ev(f"Section{i}BoxHeight") / inch:.2f}" '
+                            f'tall, needs at least {min_box / inch:.2f}"')
+        if k == 'door' and op < MIN_DOOR_OPENING * inch:
+            problems.append(f'Section {i} (door): opening would be {op / inch:.2f}", '
+                            f'needs at least {MIN_DOOR_OPENING}"')
+    if b.ev('DrawerBoxDepth') < b.ev('DrawerSlideLength') and any(k == 'drawer' for k, _ in secs):
         problems.append('Cabinet is too shallow for the drawer slides')
     if b.ev('DrawerBoxWidth') < 4 * b.ev('BasePlyThick'):
         problems.append('Cabinet is too narrow')
     if b.ev('ConfirmatLength - BasePlyThick') < 0.75 * inch:
         problems.append('Confirmat screws are too short for this panel thickness')
+    if b.ev('HingeCupDepth') > b.ev('BasePlyThick') - 0.1 * inch and any(k == 'door' for k, _ in secs):
+        problems.append('Doors are too thin for the hinge cup depth')
     if problems:
         app.activeDocument.close(False)
         raise ValueError('Cannot build:\n' + '\n'.join(problems))
@@ -346,7 +430,7 @@ def run(_context: str):
     # ---------- carcass ----------
     start = b.tl.count
     inner_x0, inner_w = 'BasePlyThick', 'BaseWidth - 2 * BasePlyThick'
-    rail_y = 'BaseDepth - BasePlyThin - BasePlyThick'
+    rail_y = 'RearRailFront'
     left, left_b = b.part(root, 'Left Side', '0 in', 'BasePlyThick', '0 in', 'BaseDepth', '0 in', 'BaseHeight')
     b.cut(left, left_b, 'Kick notch', '-1 in', 'BasePlyThick + 2 in', '-1 in', 'BaseKickDepth + 1 in',
           '-1 in', 'BaseKickHeight + 1 in')
@@ -413,48 +497,104 @@ def run(_context: str):
                               [(x, 'BaseDepth - BasePlyThin / 2') for x in xs], 'BaseKickHeight', 1)
     b.group(start, 'Confirmat holes')
 
-    # ---------- drawers ----------
+    # inner-face bores in the carcass sides: (start, length) so they open just past the inner face
+    def side_bore(side, depth):
+        if side == 'left':
+            return left, left_b, f'BasePlyThick - {depth}', f'{depth} + 1 mm'
+        return right, right_b, 'BaseWidth - BasePlyThick - 1 mm', f'{depth} + 1 mm'
+
+    # ---------- sections ----------
     bx0, bw = 'DrawerBoxX0', 'DrawerBoxWidth'
     by0, bd = 'DrawerSlideSetback', 'DrawerBoxDepth'
     t, gd = 'BasePlyThick', 'DrawerGrooveDepth'
-    for i in range(1, n + 1):
+    summary = []
+    two_doors = WIDTH > DOOR_SPLIT_WIDTH
+    for i, (kind, _) in enumerate(secs, 1):
         start = b.tl.count
         occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
-        dc = occ.component
-        dc.name = f'Drawer {i}'
-        bz, bh = f'Drawer{i}BoxZ', f'Drawer{i}BoxHeight'
-        gz, gh = f'{bz} + DrawerBottomUp', 'BasePlyThin + wiggle'
-        lc, lb = b.part(dc, f'D{i} Left', bx0, t, by0, bd, bz, bh)
-        rc, rb = b.part(dc, f'D{i} Right', f'{bx0} + {bw} - {t}', t, by0, bd, bz, bh)
-        fc, fb = b.part(dc, f'D{i} Front', f'{bx0} + {t}', f'{bw} - 2 * {t}', by0, t, bz, bh)
-        kc, kb = b.part(dc, f'D{i} Back', f'{bx0} + {t}', f'{bw} - 2 * {t}', f'{by0} + {bd} - {t}', t, bz, bh)
-        # grooves for the bottom
-        b.cut(lc, lb, 'Bottom groove', f'{bx0} + {t} - {gd}', gd, f'{by0} - 1 in', f'{bd} + 2 in', gz, gh)
-        b.cut(rc, rb, 'Bottom groove', f'{bx0} + {bw} - {t}', gd, f'{by0} - 1 in', f'{bd} + 2 in', gz, gh)
-        b.cut(fc, fb, 'Bottom groove', bx0, bw, f'{by0} + {t} - {gd}', gd, gz, gh)
-        b.cut(kc, kb, 'Bottom groove', bx0, bw, f'{by0} + {bd} - {t}', gd, gz, gh)
-        b.part(dc, f'D{i} Bottom', f'{bx0} + {t} - {gd} + wiggle', f'{bw} - 2 * {t} + 2 * ( {gd} - wiggle )',
-               f'{by0} + {t} - {gd} + wiggle', f'{bd} - 2 * {t} + 2 * ( {gd} - wiggle )',
-               f'{gz} + wiggle / 2', 'BasePlyThin')
-        b.part(dc, f'D{i} Door', '0 in', 'BaseWidth', '-BasePlyThick', 'BasePlyThick',
-               f'Drawer{i}Bottom + DoorGap / 2', f'Drawer{i}Opening - DoorGap')
-        # slide screw holes: drawer box sides
-        sz = f'Drawer{i}SlideZ'
-        dh = [(f'{by0} + DrawerSlideDrawerHole{k}', sz) for k in (1, 2, 3)]
-        b.holes(lc, lb, 'Slide holes', dh, bx0, 'SlidePilotDepth')
-        b.holes(rc, rb, 'Slide holes', dh, f'{bx0} + {bw} - SlidePilotDepth', 'SlidePilotDepth')
-        # slide screw holes: carcass sides
-        ch = [(f'DrawerSlideCarcassHole{k} + {by0}', sz) for k in (1, 2, 3)]
-        b.holes(left, left_b, f'Slide holes D{i}', ch, 'BasePlyThick - SlidePilotDepth', 'SlidePilotDepth')
-        b.holes(right, right_b, f'Slide holes D{i}', ch, 'BaseWidth - BasePlyThick', 'SlidePilotDepth')
-        b.group(start, f'Drawer {i}')
+        sc = occ.component
+        O, Bt = f'Section{i}Opening', f'Section{i}Bottom'
+
+        if kind == 'drawer':
+            sc.name = f'Drawer {i}'
+            tag = f'D{i}'
+            bz, bh = f'Section{i}BoxZ', f'Section{i}BoxHeight'
+            gz, gh = f'{bz} + DrawerBottomUp', 'BasePlyThin + wiggle'
+            lc, lb = b.part(sc, f'{tag} Left', bx0, t, by0, bd, bz, bh)
+            rc, rb = b.part(sc, f'{tag} Right', f'{bx0} + {bw} - {t}', t, by0, bd, bz, bh)
+            fc, fb = b.part(sc, f'{tag} Front', f'{bx0} + {t}', f'{bw} - 2 * {t}', by0, t, bz, bh)
+            kc, kb = b.part(sc, f'{tag} Back', f'{bx0} + {t}', f'{bw} - 2 * {t}', f'{by0} + {bd} - {t}', t, bz, bh)
+            # grooves for the bottom
+            b.cut(lc, lb, 'Bottom groove', f'{bx0} + {t} - {gd}', gd, f'{by0} - 1 in', f'{bd} + 2 in', gz, gh)
+            b.cut(rc, rb, 'Bottom groove', f'{bx0} + {bw} - {t}', gd, f'{by0} - 1 in', f'{bd} + 2 in', gz, gh)
+            b.cut(fc, fb, 'Bottom groove', bx0, bw, f'{by0} + {t} - {gd}', gd, gz, gh)
+            b.cut(kc, kb, 'Bottom groove', bx0, bw, f'{by0} + {bd} - {t}', gd, gz, gh)
+            b.part(sc, f'{tag} Bottom', f'{bx0} + {t} - {gd} + wiggle', f'{bw} - 2 * {t} + 2 * ( {gd} - wiggle )',
+                   f'{by0} + {t} - {gd} + wiggle', f'{bd} - 2 * {t} + 2 * ( {gd} - wiggle )',
+                   f'{gz} + wiggle / 2', 'BasePlyThin')
+            b.part(sc, f'{tag} Door', '0 in', 'BaseWidth', '-BasePlyThick', 'BasePlyThick',
+                   f'{Bt} + DoorGap / 2', f'{O} - DoorGap')
+            # slide screw holes: drawer box sides
+            sz = f'Section{i}SlideZ'
+            dh = [(f'{by0} + DrawerSlideDrawerHole{k}', sz) for k in (1, 2, 3)]
+            b.holes(lc, lb, 'Slide holes', dh, bx0, 'SlidePilotDepth')
+            b.holes(rc, rb, 'Slide holes', dh, f'{bx0} + {bw} - SlidePilotDepth', 'SlidePilotDepth')
+            # slide screw holes: carcass sides
+            ch = [(f'DrawerSlideCarcassHole{k} + {by0}', sz) for k in (1, 2, 3)]
+            b.holes(left, left_b, f'Slide holes D{i}', ch, 'BasePlyThick - SlidePilotDepth', 'SlidePilotDepth')
+            b.holes(right, right_b, f'Slide holes D{i}', ch, 'BaseWidth - BasePlyThick', 'SlidePilotDepth')
+            summary.append(f'{i}: drawer, opening {b.ev(O) / inch:.3f}", box {b.ev(bh) / inch:.3f}" tall')
+            b.group(start, f'Drawer {i}')
+            continue
+
+        # ----- door section -----
+        sc.name = f'Door Section {i}'
+        dz0, dh = f'( {Bt} + DoorGap / 2 )', f'( {O} - DoorGap )'
+        if two_doors:
+            leaves = [('L', '0 in', 'BaseWidth / 2 - DoorGap / 2', 'left'),
+                      ('R', 'BaseWidth / 2 + DoorGap / 2', 'BaseWidth / 2 - DoorGap / 2', 'right')]
+        else:
+            leaves = [('', '0 in', 'BaseWidth', HINGE_SIDE)]
+        hz = [f'{dz0} + HingeFromEnd', f'{dz0} + {dh} - HingeFromEnd']
+        if b.ev(dh) > 40 * inch:
+            hz.insert(1, f'{dz0} + {dh} / 2')
+        for tag, x0, dx, side in leaves:
+            name = f'S{i} Door {tag}'.strip()
+            dc, db = b.part(sc, name, x0, dx, '-BasePlyThick', 'BasePlyThick', dz0, dh)
+            # cup bores in the back of the door (back face at Y = 0, boring towards -Y)
+            hx = f'{x0} + HingeCupInset' if side == 'left' else f'{x0} + {dx} - HingeCupInset'
+            b.bore(dc, db, 'XZ', 'Hinge cups', [(hx, z) for z in hz], 'HingeCupDia',
+                   '1 mm', 'HingeCupDepth + 1 mm', axis_dir=-1)
+            # mounting plate pilot holes in the carcass side on the hinge side
+            pc, pb, w0, dw = side_bore(side, 'HingePlateHoleDepth')
+            plate = []
+            for z in hz:
+                plate += [('HingePlateSetback', f'{z} + HingePlateHoleSpacing / 2'),
+                          ('HingePlateSetback', f'{z} - HingePlateHoleSpacing / 2')]
+            b.bore(pc, pb, 'YZ', f'Hinge plates S{i} {side}', plate, 'HingePlateHoleDia', w0, dw)
+
+        # adjustable shelf on pins, centred in the section
+        shelf = ''
+        rows = int((b.ev(O) - 2 * b.ev('ShelfPinEndInset')) // b.ev('ShelfPinSpacing')) + 1
+        if b.ev(O) >= 12 * inch and rows >= 3:
+            centre = f'( {Bt} + {O} / 2 )'
+            zs = [f'{centre} + ( {k} - {fmt((rows - 1) / 2)} ) * ShelfPinSpacing' for k in range(rows)]
+            cols = ['ShelfPinFromFront', f'{rail_y} - ShelfPinFromBack']
+            pins = [(y, z) for y in cols for z in zs]
+            for side in ('left', 'right'):
+                pc, pb, w0, dw = side_bore(side, 'ShelfPinDepth')
+                b.bore(pc, pb, 'YZ', f'Shelf pins S{i} {side}', pins, 'ShelfPinDia', w0, dw)
+            rest_z = f'{zs[rows // 2]} + ShelfPinDia / 2'          # shelf sits on the middle row of pins
+            b.part(sc, f'S{i} Shelf', 'BasePlyThick + ShelfClear', 'BaseWidth - 2 * ( BasePlyThick + ShelfClear )',
+                   'ShelfFrontSetback', f'{rail_y} - ShelfRearClear - ShelfFrontSetback', rest_z, 'BasePlyThick')
+            shelf = f', shelf on {rows} rows of pin holes'
+        summary.append(f'{i}: {len(leaves)} door{"s" if len(leaves) > 1 else ""}, '
+                       f'opening {b.ev(O) / inch:.3f}", {len(hz)} hinges per door{shelf}')
+        b.group(start, f'Door Section {i}')
 
     app.activeViewport.fit()
-    lines = [f'Drawer {i}: opening {b.ev(f"Drawer{i}Opening") / inch:.3f}", '
-             f'box {b.ev(f"Drawer{i}BoxHeight") / inch:.3f}" tall' for i in range(1, n + 1)]
-    msg = (f'Built {n} drawers. Drawer zone {b.ev("DrawerZoneHeight") / inch:.3f}", '
-           f'box {b.ev("DrawerBoxWidth") / inch:.3f}" wide x {b.ev("DrawerBoxDepth") / inch:.3f}" deep\n'
-           + '\n'.join(lines)
+    msg = (f'Built {n} section{"s" if n > 1 else ""}. Drawer zone {b.ev("DrawerZoneHeight") / inch:.3f}"\n'
+           + '\n'.join(summary)
            + f'\n{screws} confirmat screw holes'
            + ('' if back_ok else ' (back is too thin for confirmats - fasten it with screws or nails)'))
     print(msg)
