@@ -1,0 +1,164 @@
+"""
+Corner Cabinet Builder for Autodesk Fusion
+===========================================
+Builds a blind corner cabinet, base or upper.
+
+A blind corner cabinet is a normal box that runs into the corner. The next
+cabinet on the other wall butts against its face and hides one end of it
+(the "blind" side). The open side gets one door; the blind side gets a fixed
+blind panel in line with the door. Shelves run the full width, so the space
+behind the blind panel is still usable.
+
+  Base:  standard widths 36"-45", door 15"-18".
+  Upper: standard widths 24"-36", door 12"-15".
+
+Fit a 2"-3" filler strip on the cabinet that meets the blind panel so the
+door and pulls clear it when they open.
+
+This script uses BaseCabinetBuilder / UpperCabinetBuilder from the same repo
+for all the building, so construction, holes and the hardware list match
+those cabinets. Keep it in the repo next to them.
+
+How to use: Utilities > Scripts and Add-Ins > "+" > link this
+CornerCabinetBuilder folder, then Run (or use the Cabinets toolbar button).
+"""
+import importlib.util
+import os
+
+import adsk.core
+
+PROMPT = True
+TITLE = 'Corner Cabinet Builder'
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# defaults when PROMPT is False
+KIND = 'base'          # 'base' or 'upper'
+BLIND = 'left'         # side hidden by the next cabinet, looking at the front
+WIDTH = None           # None = standard for the kind
+DOOR_WIDTH = None
+TOP = True             # base only
+HEIGHT = None
+DEPTH = None
+BACK = True            # base only
+
+STD = {'base': {'width': 36, 'door': 18, 'depth': 24},
+       'upper': {'width': 30, 'door': 15, 'depth': 12, 'height': 30}}
+
+
+def load(name):
+    path = os.path.join(REPO, name, name + '.py')
+    spec = importlib.util.spec_from_file_location(f'corner_{name}', path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    m.PROMPT = False
+    return m
+
+
+def fmt(x):
+    return ('%.4f' % x).rstrip('0').rstrip('.')
+
+
+class Asker:
+    def __init__(self, ui):
+        self.ui = ui
+
+    def text(self, msg, default, allowed):
+        while True:
+            v, cancelled = self.ui.inputBox(msg, TITLE, default)
+            if cancelled:
+                return None
+            v = v.strip().lower()
+            if v in allowed:
+                return v
+            self.ui.messageBox(f'Please type one of: {", ".join(allowed)}', TITLE)
+
+    def number(self, msg, default):
+        while True:
+            v, cancelled = self.ui.inputBox(msg, TITLE, fmt(default))
+            if cancelled:
+                return None
+            try:
+                x = float(v)
+                if x > 0:
+                    return x
+            except ValueError:
+                pass
+            self.ui.messageBox(f'"{v}" is not a positive number of inches.', TITLE)
+
+    def yes_no(self, msg):
+        r = self.ui.messageBox(msg, TITLE, adsk.core.MessageBoxButtonTypes.YesNoCancelButtonType,
+                               adsk.core.MessageBoxIconTypes.QuestionIconType)
+        if r == adsk.core.DialogResults.DialogCancel:
+            return None
+        return r == adsk.core.DialogResults.DialogYes
+
+
+def ask(ui):
+    global KIND, BLIND, WIDTH, DOOR_WIDTH, TOP, HEIGHT, DEPTH, BACK
+    a = Asker(ui)
+    kind = a.text('Base or upper corner cabinet?  (base / upper)', KIND, ('base', 'upper'))
+    if kind is None:
+        return False
+    blind = a.text('Which side is blind - hidden behind the cabinet on the other wall?\n'
+                   'Looking at the front:  left / right', BLIND, ('left', 'right'))
+    if blind is None:
+        return False
+    std = STD[kind]
+    w = a.number(f'Cabinet width in inches.\n\nStandard blind corner {kind}: '
+                 + ('36" to 45".' if kind == 'base' else '24" to 36".'), std['width'])
+    if w is None:
+        return False
+    dw = a.number(f'Door width in inches (the door goes on the {"right" if blind == "left" else "left"} side).\n\n'
+                  'Standard: ' + ('15" to 18".' if kind == 'base' else '12" to 15".'), std['door'])
+    if dw is None:
+        return False
+    if kind == 'base':
+        top = a.yes_no('Include a top panel?\n\nNo = leave it open for a separate countertop.')
+        if top is None:
+            return False
+        h = a.number('Height in inches, floor to the top surface. Standard 36".' if top else
+                     'Box height in inches. Standard 34 1/2" (room for a 1 1/2" countertop).', 36 if top else 34.5)
+        if h is None:
+            return False
+        d = a.number('Depth in inches, front of the box to the back. Standard 24".', std['depth'])
+        if d is None:
+            return False
+        back = a.yes_no('Include a back panel?')
+        if back is None:
+            return False
+        TOP, BACK = top, back
+    else:
+        h = a.number('Cabinet height in inches. Standard 30", 36" or 42".', std['height'])
+        if h is None:
+            return False
+        d = a.number('Depth in inches. Standard 12".', std['depth'])
+        if d is None:
+            return False
+    KIND, BLIND, WIDTH, DOOR_WIDTH, HEIGHT, DEPTH = kind, blind, w, dw, h, d
+    return True
+
+
+def run(_context: str):
+    ui = adsk.core.Application.get().userInterface
+    if PROMPT and not ask(ui):
+        return
+    std = STD[KIND]
+    if KIND == 'base':
+        m = load('BaseCabinetBuilder')
+        m.SECTIONS = 'door'
+        m.TOP, m.BACK = TOP, BACK
+        m.HEIGHT = HEIGHT or (36 if TOP else 34.5)
+    else:
+        m = load('UpperCabinetBuilder')
+        m.HEIGHT = HEIGHT or std['height']
+    m.WIDTH = WIDTH or std['width']
+    m.DEPTH = DEPTH or std['depth']
+    m.BLIND = BLIND
+    m.BLIND_DOOR_WIDTH = DOOR_WIDTH or std['door']
+    msg = m.run('')
+    msg = (f'Blind corner {KIND}, {BLIND} side blind.\n'
+           'Fit a 2"-3" filler on the cabinet that meets the blind panel.\n\n' + (msg or ''))
+    print(msg)
+    if PROMPT:
+        ui.messageBox(msg, TITLE)
+    return msg

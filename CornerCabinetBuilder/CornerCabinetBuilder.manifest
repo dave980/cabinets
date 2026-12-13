@@ -1,0 +1,10 @@
+{
+    "autodeskProduct": "Fusion",
+    "type": "script",
+    "author": "dave980",
+    "description": {
+        "": "Blind corner cabinet, base or upper (uses BaseCabinetBuilder / UpperCabinetBuilder)"
+    },
+    "supportedOS": "windows|mac",
+    "editEnabled": true
+}

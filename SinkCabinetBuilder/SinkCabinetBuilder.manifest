@@ -1,0 +1,10 @@
+{
+    "autodeskProduct": "Fusion",
+    "type": "script",
+    "author": "dave980",
+    "description": {
+        "": "Sink base cabinet: false front, doors, open back (uses BaseCabinetBuilder)"
+    },
+    "supportedOS": "windows|mac",
+    "editEnabled": true
+}

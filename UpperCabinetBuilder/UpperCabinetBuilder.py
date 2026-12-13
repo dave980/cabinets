@@ -44,6 +44,8 @@ HEIGHT = 30                    # inches; standard 30, 36 or 42
 DEPTH = 12                     # standard upper cabinet depth, front to wall
 DOOR_SPLIT_WIDTH = 21          # wider than this (inches) gets two doors
 HINGE_SIDE = 'left'            # hinge side for a single door, looking at the front
+BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
+BLIND_DOOR_WIDTH = 15          # blind corner: width of the one door, on the open side (inches)
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
 A_CM = 127.0
@@ -311,6 +313,8 @@ def run(_context: str):
     P('PlyThin', '0.645 in', comment='Back panel')
     P('HangRailWidth', '3.5 in', comment='Top and bottom hanging rails')
     P('DoorGap', '0.125 in', comment='Gap between doors, and split top/bottom')
+    if BLIND:
+        P('BlindDoorWidth', f'{fmt(BLIND_DOOR_WIDTH)} in', comment=f'Blind corner: door on the open side ({BLIND} side is blind)')
     P('wiggle', '( 1 / 64 ) * 1 in', comment='Glue room in joints')
     P('ConfirmatLength', '50 mm', comment='Confirmat screw length (7 x 50)')
     P('ConfirmatShankHole', '7 mm', comment='Clearance hole through the face panel')
@@ -353,6 +357,8 @@ def run(_context: str):
         problems.append('Confirmat screws are too short for this panel thickness')
     if b.ev('HingeCupDepth') > b.ev('PlyThick') - 0.1 * inch:
         problems.append('Doors are too thin for the hinge cup depth')
+    if BLIND and (b.ev('BlindDoorWidth') < 8 * inch or b.ev('CabinetWidth - BlindDoorWidth - DoorGap') < 6 * inch):
+        problems.append('Blind corner: the door must be at least 8" wide and leave at least 6" of blind panel')
     if problems:
         app.activeDocument.close(False)
         raise ValueError('Cannot build:\n' + '\n'.join(problems))
@@ -406,7 +412,18 @@ def run(_context: str):
     dcomp = occ.component
     dcomp.name = 'Doors'
     dz0, dh = '( DoorGap / 2 )', f'( {H} - DoorGap )'
-    if WIDTH > DOOR_SPLIT_WIDTH:
+    n_blind = 0
+    if BLIND:
+        # one door on the open side, hinged on that side; a fixed blind panel over the rest
+        if BLIND == 'left':
+            leaves = [('', f'{W} - BlindDoorWidth', 'BlindDoorWidth', 'right')]
+            bx, bdx = '0 in', f'{W} - BlindDoorWidth - DoorGap'
+        else:
+            leaves = [('', '0 in', 'BlindDoorWidth', 'left')]
+            bx, bdx = 'BlindDoorWidth + DoorGap', f'{W} - BlindDoorWidth - DoorGap'
+        b.part(dcomp, 'Blind Panel', bx, bdx, f'-{T}', T, dz0, dh)
+        n_blind = 1
+    elif WIDTH > DOOR_SPLIT_WIDTH:
         leaves = [('L', '0 in', f'{W} / 2 - DoorGap / 2', 'left'),
                   ('R', f'{W} / 2 + DoorGap / 2', f'{W} / 2 - DoorGap / 2', 'right')]
     else:
@@ -476,13 +493,15 @@ def run(_context: str):
         (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges'),
         (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf'),
         (n_leaves, 'Pulls or knobs', 'one per door; holes are not drilled here'),
+        (n_blind * 4, '#8 x 1-1/4" screws', 'blind panel, from inside through a cleat or the carcass edges'),
         (2 * studs, '#10 x 3" cabinet screws', f'through the two hanging rails into the wall studs ({studs} per rail, estimate)'),
     ]
     if not back_ok:
         hw.append((math.ceil(2 * (WIDTH + HEIGHT) / 6), '#6 x 1" screws or 1" brad nails', 'back panel, about 6" apart'))
-    title = f'Upper cabinet {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d'
+    title = f'{"Blind corner upper" if BLIND else "Upper cabinet"} {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d'
     hw_text, hw_path = hardware_list(title, hw)
     msg += '\n\nHARDWARE\n' + hw_text + (f'\n\nSaved to:\n{hw_path}' if hw_path else '')
     print(msg)
     if PROMPT:
         ui.messageBox(msg, 'Upper Cabinet Builder')
+    return msg

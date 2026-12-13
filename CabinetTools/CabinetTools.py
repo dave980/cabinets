@@ -1,11 +1,12 @@
 """
 CabinetTools add-in for Autodesk Fusion
 ========================================
-Adds a "Cabinets" panel to the Design workspace's Solid tab with three
-buttons that run the scripts in this repo:
+Adds a "Cabinets" panel to the Design workspace's Solid tab with buttons that run the scripts in this repo:
 
     Base Cabinet            -> ../BaseCabinetBuilder/BaseCabinetBuilder.py
     Upper Cabinet           -> ../UpperCabinetBuilder/UpperCabinetBuilder.py
+    Corner Cabinet          -> ../CornerCabinetBuilder/CornerCabinetBuilder.py
+    Sink Cabinet            -> ../SinkCabinetBuilder/SinkCabinetBuilder.py
     Door / Drawer Front     -> ../DoorBuilder/DoorBuilder.py
 
 The scripts are loaded fresh from disk on every click, so a `git pull` in the
@@ -35,6 +36,10 @@ BUTTONS = [
      'Build a base cabinet: any mix of drawers and door sections', 'BaseCabinetBuilder'),
     ('CabinetToolsUpper', 'Upper Cabinet',
      'Build an upper (wall) cabinet with doors and shelves', 'UpperCabinetBuilder'),
+    ('CabinetToolsCorner', 'Corner Cabinet',
+     'Build a blind corner cabinet, base or upper', 'CornerCabinetBuilder'),
+    ('CabinetToolsSink', 'Sink Cabinet',
+     'Build a sink base: false front over doors, open back, no shelf', 'SinkCabinetBuilder'),
     ('CabinetToolsDoor', 'Door / Drawer Front',
      'Build slab, shaker or CNC-recessed doors and drawer fronts', 'DoorBuilder'),
 ]

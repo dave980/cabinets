@@ -62,6 +62,10 @@ HEIGHT = STD_HEIGHT_TOP        # with a top: floor to top surface; without: box 
 DOOR_SPLIT_WIDTH = 21          # wider than this (inches) gets two doors
 HINGE_SIDE = 'left'            # hinge side for a single door, looking at the front
 MIN_DOOR_OPENING = 8           # inches
+MIN_FALSE_OPENING = 3          # inches
+SHELF = True                   # adjustable shelf in door sections
+BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
+BLIND_DOOR_WIDTH = 18          # blind corner: width of the one door, on the open side (inches)
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
 A_CM = 127.0
@@ -85,7 +89,9 @@ def mp(kind, u, v):
 
 
 def parse_sections(text):
-    """'6, door' -> [('drawer', 6.0), ('door', None)]"""
+    """'false 6, door' -> [('false', 6.0), ('door', None)]
+    A number is a drawer, 'door' a door section, 'false N' a fixed false front
+    (no drawer box - e.g. over a sink)."""
     out = []
     for tok in text.replace(';', ',').split(','):
         t = tok.strip().lower()
@@ -94,6 +100,9 @@ def parse_sections(text):
         if t.startswith('door'):
             rest = t[4:].strip()
             out.append(('door', float(rest) if rest else None))
+        elif t.startswith('false'):
+            rest = t[5:].strip()
+            out.append(('false', float(rest) if rest else 6.0))
         else:
             out.append(('drawer', float(t)))
     return out
@@ -419,6 +428,8 @@ def run(_context: str):
     P('TopOverhang', '1 in')
     P('wiggle', '( 1 / 64 ) * 1 in', comment='Glue room in joints')
     P('DoorGap', '0.125 in', comment='Gap between drawer fronts and doors')
+    if BLIND:
+        P('BlindDoorWidth', f'{fmt(BLIND_DOOR_WIDTH)} in', comment=f'Blind corner: door on the open side ({BLIND} side is blind)')
     P('DrawerSlideLength', '19.625 in')
     P('DrawerSlideHeight', '1.375 in')
     P('DrawerSlideWidth', '0.4375 in', comment='Clearance per side for the slide')
@@ -506,6 +517,14 @@ def run(_context: str):
         if k == 'door' and op < MIN_DOOR_OPENING * inch:
             problems.append(f'Section {i} (door): opening would be {op / inch:.2f}", '
                             f'needs at least {MIN_DOOR_OPENING}"')
+        if k == 'false' and op < MIN_FALSE_OPENING * inch:
+            problems.append(f'Section {i} (false front): opening would be {op / inch:.2f}", '
+                            f'needs at least {MIN_FALSE_OPENING}"')
+    if BLIND:
+        if any(k == 'drawer' for k, _ in secs):
+            problems.append('Blind corner cabinets are door-only (a false front is fine)')
+        if b.ev('BlindDoorWidth') < 8 * inch or b.ev('BaseWidth - BlindDoorWidth - DoorGap') < 6 * inch:
+            problems.append('Blind corner: the door must be at least 8" wide and leave at least 6" of blind panel')
     if b.ev('DrawerBoxDepth') < b.ev('DrawerSlideLength') and any(k == 'drawer' for k, _ in secs):
         problems.append('Cabinet is too shallow for the drawer slides')
     if b.ev('DrawerBoxWidth') < 4 * b.ev('BasePlyThick'):
@@ -603,7 +622,8 @@ def run(_context: str):
     t, gd = 'BasePlyThick', 'DrawerGrooveDepth'
     summary = []
     two_doors = WIDTH > DOOR_SPLIT_WIDTH
-    n_drawers = n_leaves = n_hinges = n_shelves = 0          # for the hardware list
+    n_drawers = n_leaves = n_hinges = n_shelves = n_false = n_blind = 0   # for the hardware list
+    open_side = {'left': 'right', 'right': 'left'}.get(BLIND)
     for i, (kind, _) in enumerate(secs, 1):
         start = b.tl.count
         occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
@@ -643,10 +663,29 @@ def run(_context: str):
             b.group(start, f'Drawer {i}')
             continue
 
+        if kind == 'false':
+            sc.name = f'False Front {i}'
+            b.part(sc, f'F{i} False Front', '0 in', 'BaseWidth', '-BasePlyThick', 'BasePlyThick',
+                   f'{Bt} + DoorGap / 2', f'{O} - DoorGap')
+            summary.append(f'{i}: false front, opening {b.ev(O) / inch:.3f}"')
+            n_false += 1
+            b.group(start, f'False Front {i}')
+            continue
+
         # ----- door section -----
         sc.name = f'Door Section {i}'
         dz0, dh = f'( {Bt} + DoorGap / 2 )', f'( {O} - DoorGap )'
-        if two_doors:
+        if BLIND:
+            # one door on the open side, hinged on that side; a fixed blind panel over the rest
+            if open_side == 'right':
+                leaves = [('', 'BaseWidth - BlindDoorWidth', 'BlindDoorWidth', 'right')]
+                bx, bdx = '0 in', 'BaseWidth - BlindDoorWidth - DoorGap'
+            else:
+                leaves = [('', '0 in', 'BlindDoorWidth', 'left')]
+                bx, bdx = 'BlindDoorWidth + DoorGap', 'BaseWidth - BlindDoorWidth - DoorGap'
+            b.part(sc, f'S{i} Blind Panel', bx, bdx, '-BasePlyThick', 'BasePlyThick', dz0, dh)
+            n_blind += 1
+        elif two_doors:
             leaves = [('L', '0 in', 'BaseWidth / 2 - DoorGap / 2', 'left'),
                       ('R', 'BaseWidth / 2 + DoorGap / 2', 'BaseWidth / 2 - DoorGap / 2', 'right')]
         else:
@@ -674,7 +713,7 @@ def run(_context: str):
         # adjustable shelf on pins, centred in the section
         shelf = ''
         rows = int((b.ev(O) - 2 * b.ev('ShelfPinEndInset')) // b.ev('ShelfPinSpacing')) + 1
-        if b.ev(O) >= 12 * inch and rows >= 3:
+        if SHELF and b.ev(O) >= 12 * inch and rows >= 3:
             centre = f'( {Bt} + {O} / 2 )'
             zs = [f'{centre} + ( {k} - {fmt((rows - 1) / 2)} ) * ShelfPinSpacing' for k in range(rows)]
             cols = ['ShelfPinFromFront', f'{rail_y} - ShelfPinFromBack']
@@ -714,7 +753,10 @@ def run(_context: str):
          'hinge mounting plates, 2 each'),
         (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges'),
         (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf'),
-        (n_drawers + n_leaves, 'Pulls or knobs', 'one per drawer front and door; holes are not drilled here'),
+        (n_drawers + n_leaves + n_false, 'Pulls or knobs',
+         'one per drawer front, false front and door; holes are not drilled here'),
+        (n_false * 2, 'False-front clips (or #8 x 1-1/4" screws through a cleat)', '2 per false front'),
+        (n_blind * 4, '#8 x 1-1/4" screws', 'blind panel, from inside through a cleat or the carcass edges'),
         (top_rail_screws, '#8 x 1" screws' if TOP else '#8 x 1-1/4" screws',
          'up through the top rails into the top' if TOP
          else 'up through the top rails into the countertop - check the length suits your countertop'),
@@ -722,9 +764,11 @@ def run(_context: str):
     ]
     if BACK and not back_ok:
         rows.append((math.ceil(2 * (WIDTH + HEIGHT) / 6), '#6 x 1" screws or 1" brad nails', 'back panel, about 6" apart'))
-    title = f'Base cabinet {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d - {SECTIONS}'
+    kind_name = 'Blind corner base' if BLIND else 'Base cabinet'
+    title = f'{kind_name} {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d - {SECTIONS}'
     hw_text, hw_path = hardware_list(title, rows)
     msg += '\n\nHARDWARE\n' + hw_text + (f'\n\nSaved to:\n{hw_path}' if hw_path else '')
     print(msg)
     if PROMPT:
         ui.messageBox(msg, 'Base Cabinet Builder')
+    return msg
