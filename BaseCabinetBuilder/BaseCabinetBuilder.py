@@ -305,11 +305,37 @@ def frac(inches, denom=16):
 
 
 def hardware_list(title, rows):
-    """rows: (qty, item, note). Saves a CSV to Documents/Cabinet Hardware Lists and
-    returns (text for the message box, path or None)."""
-    import csv, datetime, os, re
-    rows = [r for r in rows if r[0]]
-    text = '\n'.join(f'{q:>5}  {item}' + (f'   - {note}' if note else '') for q, item, note in rows)
+    """rows: (qty, item, note[, catalog key]). Looks each key up in
+    hardware_catalog.json at the top of the repo for the part code, supplier and
+    pack size, saves a CSV to Documents/Cabinet Hardware Lists and returns
+    (text for the message box, path or None)."""
+    import csv, datetime, json, os, re
+    catalog = {}
+    try:
+        cat_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'hardware_catalog.json')
+        with open(cat_path, encoding='utf-8') as f:
+            catalog = json.load(f)
+    except (OSError, ValueError):
+        pass
+    out = []
+    for r in rows:
+        qty, item, note = r[0], r[1], r[2]
+        if not qty:
+            continue
+        c = catalog.get(r[3], {}) if len(r) > 3 else {}
+        pack = c.get('pack') or 0
+        packs = math.ceil(qty / pack) if pack > 1 else (qty if pack == 1 else '')
+        out.append([qty, item, c.get('code', ''), c.get('supplier', ''), pack or '', packs, note, c.get('check', '')])
+    lines = []
+    for qty, item, code, sup, pack, packs, note, check in out:
+        line = f'{qty:>5}  {item}'
+        if code:
+            line += f'  [{code}' + (f', {packs} pack{"s" if packs != 1 else ""} of {pack}' if pack and pack > 1 else '') + ']'
+        if note:
+            line += f'   - {note}'
+        lines.append(line)
+    checks = [f'* {item}: {check}' for qty, item, code, sup, pack, packs, note, check in out if check]
+    text = '\n'.join(lines) + ('\n\nCHECK\n' + '\n'.join(checks) if checks else '')
     path = None
     try:
         folder = os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet Hardware Lists')
@@ -320,8 +346,8 @@ def hardware_list(title, rows):
         with open(path, 'w', newline='', encoding='utf-8') as f:
             w = csv.writer(f)
             w.writerow([title])
-            w.writerow(['Qty', 'Item', 'Notes'])
-            w.writerows(rows)
+            w.writerow(['Qty', 'Item', 'Part code', 'Where to buy', 'Pack size', 'Packs to order', 'Notes', 'Check'])
+            w.writerows(out)
     except OSError:
         path = None
     return text, path
@@ -743,28 +769,28 @@ def run(_context: str):
     studs = max(1, int(WIDTH // 16) + 1)
     top_rail_screws = 2 * max(2, math.ceil(WIDTH / 8))
     rows = [
-        (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery; use a confirmat step drill if re-drilling'),
+        (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery', 'confirmat'),
         (n_drawers, f'Drawer slides, side mount, full extension, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
-         'one pair per drawer'),
-        (n_drawers * 12, '#6 x 5/8" pan-head screws', 'drawer slides: 6 into the carcass and 6 into the box per drawer'),
+         'one pair per drawer', 'slide_pair'),
+        (n_drawers * 12, '#6 x 5/8" pan-head screws', 'drawer slides: 6 into the carcass and 6 into the box per drawer', 'slide_screw'),
         (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
-         f'{n_leaves} door{"s" if n_leaves != 1 else ""}'),
-        (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge'),
+         f'{n_leaves} door{"s" if n_leaves != 1 else ""}', 'hinge'),
+        (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
         (n_hinges * 2, 'Euro screws, 6.3 x 13 mm' if euro else '#6 x 5/8" flat-head screws',
-         'hinge mounting plates, 2 each'),
-        (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges'),
-        (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf'),
+         'hinge mounting plates, 2 each', 'plate_screw_euro' if euro else 'plate_screw_wood'),
+        (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges', 'cup_screw'),
+        (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf', 'shelf_pin'),
         (n_drawers + n_leaves + n_false, 'Pulls or knobs',
-         'one per drawer front, false front and door; holes are not drilled here'),
-        (n_false * 2, 'False-front clips (or #8 x 1-1/4" screws through a cleat)', '2 per false front'),
-        (n_blind * 4, '#8 x 1-1/4" screws', 'blind panel, from inside through a cleat or the carcass edges'),
+         'one per drawer front, false front and door; holes are not drilled here', 'pull'),
+        (n_false * 2, 'False-front clips (or #8 x 1-1/4" screws through a cleat)', '2 per false front', 'false_clip'),
+        (n_blind * 4, '#8 x 1-1/4" screws', 'blind panel, from inside through a cleat or the carcass edges', 'top_screw'),
         (top_rail_screws, '#8 x 1" screws' if TOP else '#8 x 1-1/4" screws',
          'up through the top rails into the top' if TOP
-         else 'up through the top rails into the countertop - check the length suits your countertop'),
-        (2 * studs, '#10 x 3" cabinet screws', f'through the two rear rails into the wall studs ({studs} per rail, estimate)'),
+         else 'up through the top rails into the countertop - check the length suits your countertop', 'top_screw'),
+        (2 * studs, '#10 x 3" cabinet screws', f'through the two rear rails into the wall studs ({studs} per rail, estimate)', 'wall_screw'),
     ]
     if BACK and not back_ok:
-        rows.append((math.ceil(2 * (WIDTH + HEIGHT) / 6), '#6 x 1" screws or 1" brad nails', 'back panel, about 6" apart'))
+        rows.append((math.ceil(2 * (WIDTH + HEIGHT) / 6), '#6 x 1" screws or 1" brad nails', 'back panel, about 6" apart', 'back_fastener'))
     kind_name = NAME or ('Blind corner base' if BLIND else 'Base cabinet')
     title = f'{kind_name} {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d - {SECTIONS}'
     hw_text, hw_path = hardware_list(title, rows)

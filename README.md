@@ -56,6 +56,25 @@ At the end of every run, all three scripts list the hardware that cabinet or set
 
 The counts match what the script drilled. Wall screws are an estimate (one per stud per rail, assuming 16" stud spacing).
 
+### Standard parts and order codes
+
+Every line is matched to a standard part in **`hardware_catalog.json`** at the top of the repo, so the list and CSV show the **part code**, **where to buy it**, the **pack size** and **how many packs to order** for that cabinet. Current standard parts:
+
+| Part | Code | Where |
+|---|---|---|
+| Hinge: CLIP top BLUMOTION 110°, full overlay, soft close, screw-on | Blum 71B3550 | Richelieu, Lee Valley |
+| Mounting plate: CLIP 0 mm, 2-piece, Euro screw | Blum 175H9100 (wood-screw version 175H7100) | Richelieu |
+| Euro screws 6.3 × 13 mm (100) | Lee Valley 01Z9003 / Blum 661.1300 | Lee Valley |
+| Hinge cup screws 3.5 × 15 mm | Blum 609.1500 | Richelieu, Lee Valley |
+| Confirmat 7 × 50 mm (50) | Rockler 61591 (or Würth, box of 100) | Rockler |
+| Shelf pins 5 mm steel (50) | Lee Valley 00S1045 | Lee Valley |
+| Drawer slides 20" full extension 100 lb (pair) | Richelieu TU99072G20 | RONA, Home Depot, Home Hardware |
+| Wall screws #10 × 3" | GRK CAB or similar | Home Depot, RONA |
+
+**Check the drawer slides before ordering.** Common 20" ball-bearing slides need ½" side clearance and have their own screw-hole positions. The scripts still use the 7/16" clearance and hole pattern from the original design. Set `DrawerSlideWidth` and the `DrawerSlide...Hole` parameters to match the slide you buy.
+
+To change a part or supplier, edit `hardware_catalog.json`. The scripts read it on every run.
+
 ## CornerCabinetBuilder
 
 Builds a **blind corner** cabinet, base or upper. The cabinet runs into the corner, and the cabinet on the other wall butts against its face and hides one end (the blind side). The open side gets one door; the blind side gets a fixed blind panel in line with the door. The shelf runs the full width, so the space behind the blind panel is still usable.

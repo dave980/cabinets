@@ -186,11 +186,37 @@ def frac(inches, denom=16):
 
 
 def hardware_list(title, rows):
-    """rows: (qty, item, note). Saves a CSV to Documents/Cabinet Hardware Lists and
-    returns (text for the message box, path or None)."""
-    import csv, datetime, os, re
-    rows = [r for r in rows if r[0]]
-    text = '\n'.join(f'{q:>5}  {item}' + (f'   - {note}' if note else '') for q, item, note in rows)
+    """rows: (qty, item, note[, catalog key]). Looks each key up in
+    hardware_catalog.json at the top of the repo for the part code, supplier and
+    pack size, saves a CSV to Documents/Cabinet Hardware Lists and returns
+    (text for the message box, path or None)."""
+    import csv, datetime, json, os, re
+    catalog = {}
+    try:
+        cat_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'hardware_catalog.json')
+        with open(cat_path, encoding='utf-8') as f:
+            catalog = json.load(f)
+    except (OSError, ValueError):
+        pass
+    out = []
+    for r in rows:
+        qty, item, note = r[0], r[1], r[2]
+        if not qty:
+            continue
+        c = catalog.get(r[3], {}) if len(r) > 3 else {}
+        pack = c.get('pack') or 0
+        packs = math.ceil(qty / pack) if pack > 1 else (qty if pack == 1 else '')
+        out.append([qty, item, c.get('code', ''), c.get('supplier', ''), pack or '', packs, note, c.get('check', '')])
+    lines = []
+    for qty, item, code, sup, pack, packs, note, check in out:
+        line = f'{qty:>5}  {item}'
+        if code:
+            line += f'  [{code}' + (f', {packs} pack{"s" if packs != 1 else ""} of {pack}' if pack and pack > 1 else '') + ']'
+        if note:
+            line += f'   - {note}'
+        lines.append(line)
+    checks = [f'* {item}: {check}' for qty, item, code, sup, pack, packs, note, check in out if check]
+    text = '\n'.join(lines) + ('\n\nCHECK\n' + '\n'.join(checks) if checks else '')
     path = None
     try:
         folder = os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet Hardware Lists')
@@ -201,8 +227,8 @@ def hardware_list(title, rows):
         with open(path, 'w', newline='', encoding='utf-8') as f:
             w = csv.writer(f)
             w.writerow([title])
-            w.writerow(['Qty', 'Item', 'Notes'])
-            w.writerows(rows)
+            w.writerow(['Qty', 'Item', 'Part code', 'Where to buy', 'Pack size', 'Packs to order', 'Notes', 'Check'])
+            w.writerows(out)
     except OSError:
         path = None
     return text, path
@@ -371,17 +397,17 @@ def run(_context: str):
     what = 'drawer front' if KIND == 'drawer' else 'door'
     hw = [
         (n, 'Knobs' if knob else f'Pulls, {fmt(round(b.ev("PullCC") * 10, 1))} mm centres',
-         f'one per {what}'),
+         f'one per {what}', 'pull'),
         (n * (1 if knob else 2), f'#8-32 x {frac(screw_len)} machine screws',
-         'pull screws - often included with the pulls; check the length'),
+         'pull screws - often included with the pulls; check the length', 'pull_screw'),
     ]
     if KIND == 'door':
         hw += [
             (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
-             f'{n} door{"s" if n != 1 else ""}'),
-            (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge'),
-            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each'),
-            (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges'),
+             f'{n} door{"s" if n != 1 else ""}', 'hinge'),
+            (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
+            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'plate_screw_euro'),
+            (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges', 'cup_screw'),
         ]
     title = (f'{"Drawer fronts" if KIND == "drawer" else "Doors"} {STYLE} {fmt(WIDTH)}w - '
              + ', '.join(fmt(h) for h in HEIGHTS) + ' high')

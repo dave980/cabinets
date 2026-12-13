@@ -1,0 +1,100 @@
+{
+    "_about": "Standard hardware for the cabinet scripts. Each script's hardware list looks items up here by key and adds the part code, supplier, pack size and packs to order. Edit this file to change suppliers or parts - the scripts read it every run. 'pack' is how many come in one package (1 = sold singly / per pair). Prices are not stored - check the supplier.",
+    "confirmat": {
+        "item": "Confirmat screw, 7 x 50 mm, flat head, #3 Pozi",
+        "code": "Rockler 61591",
+        "supplier": "Rockler (ships to Canada); also Wurth 3670000022961 (box of 100)",
+        "pack": 50
+    },
+    "slide_pair": {
+        "item": "Drawer slides, side mount, ball bearing, full extension, 20\" / 500 mm, 100 lb (pair)",
+        "code": "Richelieu TU99072G20",
+        "supplier": "RONA, Home Depot Canada, Home Hardware",
+        "pack": 1,
+        "check": "Needs 1/2\" side clearance and its own hole positions. The scripts currently use 7/16\" and the hole pattern from your original design - match DrawerSlideWidth and the DrawerSlide...Hole parameters to the slide you buy."
+    },
+    "slide_screw": {
+        "item": "#6 x 1/2\" or 5/8\" pan-head screws for drawer slides",
+        "code": "included with Richelieu slides",
+        "supplier": "comes with the slides",
+        "pack": 0
+    },
+    "hinge": {
+        "item": "Blum CLIP top BLUMOTION 110 deg hinge, full overlay, soft close, screw-on",
+        "code": "Blum 71B3550",
+        "supplier": "Richelieu, Lee Valley, cabinetparts.com",
+        "pack": 1
+    },
+    "hinge_plate": {
+        "item": "Blum CLIP mounting plate, 0 mm, 2-piece, for Euro screws (5 mm holes)",
+        "code": "Blum 175H9100",
+        "supplier": "Richelieu, cabinetparts.com",
+        "pack": 1,
+        "check": "Wood-screw version is 175H7100 - use it if you set HingePlateHoleDia to 1/8\"."
+    },
+    "plate_screw_euro": {
+        "item": "Euro / system screw, 6.3 x 13 mm, for 5 mm holes",
+        "code": "Lee Valley 01Z9003 (Blum equivalent 661.1300)",
+        "supplier": "Lee Valley",
+        "pack": 100
+    },
+    "plate_screw_wood": {
+        "item": "#6 x 5/8\" flat-head hinge screw",
+        "code": "Hafele 015.55.648",
+        "supplier": "Richelieu, cabinetparts.com",
+        "pack": 1000
+    },
+    "cup_screw": {
+        "item": "Chipboard screw 3.5 x 15 mm (or #6 x 5/8\") for hinge cups",
+        "code": "Blum 609.1500",
+        "supplier": "Richelieu, Lee Valley",
+        "pack": 0
+    },
+    "shelf_pin": {
+        "item": "Shelf support pin, 5 mm, steel",
+        "code": "Lee Valley 00S1045",
+        "supplier": "Lee Valley",
+        "pack": 50
+    },
+    "pull": {
+        "item": "Pull or knob",
+        "code": "your choice",
+        "supplier": "",
+        "pack": 1,
+        "check": "DoorBuilder drills for 96 mm (3-3/4\") centres by default."
+    },
+    "pull_screw": {
+        "item": "#8-32 machine screw for pulls",
+        "code": "usually included with pulls",
+        "supplier": "",
+        "pack": 0
+    },
+    "top_screw": {
+        "item": "#8 wood screw (length per list)",
+        "code": "generic",
+        "supplier": "any hardware store",
+        "pack": 100
+    },
+    "wall_screw": {
+        "item": "Cabinet screw, #10 x 3\" (washer head)",
+        "code": "GRK CAB or similar",
+        "supplier": "Home Depot Canada, RONA",
+        "pack": 50
+    },
+    "false_clip": {
+        "item": "False-front clip (or #8 x 1-1/4\" screws through a cleat)",
+        "code": "generic",
+        "supplier": "Richelieu, Lee Valley",
+        "pack": 1
+    },
+    "back_fastener": {
+        "item": "#6 x 1\" screws or 1\" brad nails, back panel",
+        "code": "generic",
+        "supplier": "any hardware store",
+        "pack": 100
+    },
+    "_tools": {
+        "confirmat_drill": "Snappy MS-7050 7 x 50 mm confirmat step drill (only if drilling by hand - the CNC/scripts drill the holes)",
+        "hinge_bit": "35 mm Forstner bit (only if drilling cups by hand)"
+    }
+}
