@@ -250,9 +250,10 @@ def export(design, mode, sheet_w, sheet_l, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     rows, lines, files = [], [], []
     total_sheets = 0
-    by_thick = {}
-    for p in parts:
-        by_thick.setdefault(round(p.thick, 1), []).append(p)
+    by_thick = {}          # parts within 0.3 mm of each other go on the same sheets
+    for p in sorted(parts, key=lambda q: q.thick):
+        key = next((t for t in by_thick if abs(t - p.thick) < 0.3), round(p.thick, 1))
+        by_thick.setdefault(key, []).append(p)
     for t, group in sorted(by_thick.items()):
         placements, n_sheets, problems = L.layout(group, sheet_w, sheet_l)
         notes += problems
