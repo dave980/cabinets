@@ -222,7 +222,10 @@ def read_part(body, name):
     outline = _loop_poly(best[1], fr) if best else None
     if not outline:
         return None, f'{name}: could not read its outline, skipped'
-    return L.Part(name, thick, w, h, outline, up, down, len(pilots)), None
+    part = L.Part(name, thick, w, h, outline, up, down, len(pilots))
+    attr = body.attributes.itemByName('CabinetTools', 'material')
+    part.material = attr.value if attr else 'plywood'
+    return part, None
 
 
 def read_design(design, prefix=''):
@@ -275,20 +278,22 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     rows, lines, files = [], [], []
     total_sheets = 0
-    by_thick = {}          # parts within 0.3 mm of each other go on the same sheets
+    by_thick = {}          # same material, and within 0.3 mm of each other: same sheets
     for p in sorted(parts, key=lambda q: q.thick):
-        key = next((t for t in by_thick if abs(t - p.thick) < 0.3), round(p.thick, 1))
+        mat = getattr(p, 'material', 'plywood')
+        key = next((k for k in by_thick if k[1] == mat and abs(k[0] - p.thick) < 0.3), (round(p.thick, 1), mat))
         by_thick.setdefault(key, []).append(p)
-    for t, group in sorted(by_thick.items()):
+    for (t, mat), group in sorted(by_thick.items()):
+        tag = '_melamine' if mat == 'melamine' else ''
         placements, n_sheets, problems = L.layout(group, sheet_w, sheet_l)
         notes += problems
         for s in range(n_sheets):
-            fn = f'sheet_{t:.1f}mm_{s + 1}.dxf'
+            fn = f'sheet_{t:.1f}mm{tag}_{s + 1}.dxf'
             L.write_sheet(os.path.join(out_dir, fn), [q for q in placements if q.sheet == s], sheet_w, sheet_l)
             files.append(fn)
         total_sheets += n_sheets
         used = sum(p.area() for p in group) / (n_sheets * sheet_w * sheet_l) if n_sheets else 0
-        lines.append(f'{t:.1f} mm: {len(group)} parts on {n_sheets} sheet(s), {used:.0%} of the sheet area used')
+        lines.append(f'{t:.1f} mm {mat}: {len(group)} parts on {n_sheets} sheet(s), {used:.0%} of the sheet area used')
         for q in placements:
             p = q.part
             flip = ''
@@ -300,7 +305,7 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
                     L.write_flip(os.path.join(out_dir, flip), p, q.rot)
                     files.append(flip)
             w, h = q.size()
-            rows.append([p.name, f'{p.thick:.1f}', f'{p.w:.1f}', f'{p.h:.1f}', q.sheet + 1, f'{t:.1f}',
+            rows.append([p.name, f'{p.thick:.1f}', f'{p.w:.1f}', f'{p.h:.1f}', q.sheet + 1, f'{t:.1f} {mat}',
                          f'{-q.u:.1f}', f'{-q.v:.1f}', q.rot, len(p.up), len(p.down), flip, p.pilots])
     with open(os.path.join(out_dir, 'cutlist.csv'), 'w', newline='') as f:
         wr = csv.writer(f)
@@ -325,6 +330,9 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
         'hole H and insert R (X -25.8) kept clear, parts 12.7 mm inside the sheet edges.',
         'In VCarve: datum top-right, mm; apply the toolpath template for each layer.',
         'Then split into tiles with the tile tool and run check_gcode.py before cutting.', '']
+    if any(k[1] == 'melamine' for k in by_thick):
+        notes.append('Melamine sheets: cut them with the compression bit (T4) so both faces stay clean, and measure '
+                     'the sheet (often a true 3/4" or 18 mm) before setting the job thickness')
     if notes:
         summary += ['Needs a look:'] + [f'  - {n}' for n in notes]
     with open(os.path.join(out_dir, 'summary.txt'), 'w') as f:

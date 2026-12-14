@@ -125,5 +125,19 @@
         "supplier": "any hardware store",
         "pack": 100,
         "check": "Knape & Vogt recommend #8 or #10 x 5/8\" flathead for their heavy-duty slides."
+    },
+    "edge_band": {
+        "item": "Iron-on melamine edge banding, white, 13/16\" x 50 ft roll",
+        "code": "Bennett or Cedan pre-glued white melamine, 13/16\" x 50'",
+        "supplier": "Kent, RONA, Home Hardware (250 ft rolls too)",
+        "pack": 50,
+        "check": "Iron on, then trim flush with an edge trimmer and ease the corners with a file or sanding block."
+    },
+    "slide_screw_euro": {
+        "item": "Euro screws, 6.3 x 13 mm, pan head",
+        "code": "Lee Valley 01Z9003 or Blum 661.1300",
+        "supplier": "Lee Valley, Richelieu",
+        "pack": 100,
+        "check": "For the slides into melamine. Check the heads sit flat in the slide's holes; if not, use #8 x 5/8\" pan-head screws into the 5 mm holes."
     }
 }

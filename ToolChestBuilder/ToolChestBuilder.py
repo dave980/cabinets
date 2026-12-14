@@ -45,6 +45,7 @@ TOP = True             # work surface
 HEIGHT = 36            # floor to the top surface
 DEPTH = 24
 BACK = True
+MATERIAL = 'plywood'   # carcass and fronts: 'plywood' or 'melamine'
 PLY = '3/4'            # carcass and drawer fronts
 BOX_PLY = '5/8'        # drawer boxes
 THIN_PLY = '1/4'       # back panel
@@ -70,7 +71,7 @@ def fmt(x):
 
 
 def ask(ui):
-    global WIDTH, SLIDES, SECTIONS, TOP, HEIGHT, DEPTH, BACK, PLY, BOX_PLY, THIN_PLY, BOTTOM_PLY
+    global MATERIAL, WIDTH, SLIDES, SECTIONS, TOP, HEIGHT, DEPTH, BACK, PLY, BOX_PLY, THIN_PLY, BOTTOM_PLY
 
     def number(msg, default):
         while True:
@@ -124,6 +125,10 @@ def ask(ui):
     if back is None:
         return False
     base = load('BaseCabinetBuilder')
+    mat = base.ask_material(ui, TITLE, MATERIAL)
+    if mat is None:
+        return False
+    MATERIAL = mat
     plies = base.ask_plies(ui, TITLE, (PLY, BOX_PLY, THIN_PLY))
     if plies is None:
         return False
@@ -149,6 +154,7 @@ def run(_context: str):
     m.BOX_TOP_CLEAR = m.BOX_BOTTOM_CLEAR = BOX_CLEAR
     m.BOTTOM_UP = BOTTOM_UP
     m.PLY, m.BOX_PLY, m.THIN_PLY, m.BOTTOM_PLY = PLY, BOX_PLY, THIN_PLY, BOTTOM_PLY
+    m.MATERIAL = MATERIAL
     msg = m.run('')
     msg = (f'Tool chest base: all drawers, {SLIDES} slides, '
            f'{BOTTOM_PLY}" drawer bottoms.\n\n' + (msg or ''))

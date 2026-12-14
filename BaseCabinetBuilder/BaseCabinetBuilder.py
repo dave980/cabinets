@@ -67,6 +67,7 @@ SHELF = True                   # adjustable shelf in door sections
 BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
 BLIND_DOOR_WIDTH = 18          # blind corner: width of the one door, on the open side (inches)
 NAME = None                    # cabinet name for the hardware list title (set by the sink/corner scripts)
+MATERIAL = 'plywood'           # carcass, doors and fronts: 'plywood' or 'melamine'
 PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measured (0.71, 18 mm)
 BOX_PLY = '5/8'                # drawer boxes and shelves
 THIN_PLY = '1/4'               # back panel and drawer bottoms (1/4 ply or hardboard)
@@ -211,6 +212,8 @@ class Builder:
         sk, sg = self.rect(comp, 'XY', name, x0, dx, y0, dy)
         body = self.extrude(comp, sk, sg, z0, dz, NEW).bodies.item(0)
         body.name = name
+        if MATERIAL == 'melamine' and 'BasePlyThick' in (dx, dy, dz):
+            body.attributes.add('CabinetTools', 'material', 'melamine')   # the CNC export keeps these on their own sheets
         return comp, body
 
     def cut(self, comp, body, name, x0, dx, y0, dy, z0, dz):
@@ -260,8 +263,8 @@ class Builder:
         sk, sg = self.circles(comp, kind, name, centers, dia)
         self.extrude(comp, sk, sg, w0, dw, CUT, [body], axis_dir)
 
-    def holes(self, comp, body, name, centers, x0, dx):
-        self.bore(comp, body, 'YZ', name, centers, 'SlidePilotDia', x0, dx)
+    def holes(self, comp, body, name, centers, x0, dx, dia='SlidePilotDia'):
+        self.bore(comp, body, 'YZ', name, centers, dia, x0, dx)
 
     def spread(self, s, e):
         """Confirmat positions along a span from s to e (model expressions)."""
@@ -371,7 +374,7 @@ def hardware_list(title, rows):
 
 def ask(ui):
     """Ask for everything up front. Returns False if the user cancels."""
-    global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK, HINGE_SIDE, PLY, BOX_PLY, THIN_PLY
+    global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK, HINGE_SIDE, PLY, BOX_PLY, THIN_PLY, MATERIAL
     title = 'Base Cabinet Builder'
 
     def number(msg, default):
@@ -445,10 +448,13 @@ def ask(ui):
                   'cabinet square and fasten it to the wall.')
     if back is None:
         return False
+    mat = ask_material(ui, title, MATERIAL)
+    if mat is None:
+        return False
     plies = ask_plies(ui, title, (PLY, BOX_PLY, THIN_PLY))
     if plies is None:
         return False
-    WIDTH, TOP, HEIGHT, DEPTH, BACK, HINGE_SIDE = w, top, h, d, back, hinge
+    WIDTH, TOP, HEIGHT, DEPTH, BACK, HINGE_SIDE, MATERIAL = w, top, h, d, back, hinge, mat
     PLY, BOX_PLY, THIN_PLY = plies
     return True
 
@@ -491,6 +497,26 @@ def ask_ply(ui, title, default, prompt=PLY_PROMPT):
         if ply_inches(v) is not None:
             return v.strip()
         ui.messageBox(f'"{v}" is not a thickness I can read. Try 3/4, 5/8, 1/4, 0.71 or 18 mm.', title)
+
+
+MATERIAL_PROMPT = ('Carcass, door and drawer-front material: plywood or melamine?\n\n'
+                   'Melamine: the drawer boxes, bottoms, shelves and back stay plywood. Exposed edges need '
+                   'iron-on edge banding, slides go on with Euro screws, and the bottom edges should be '
+                   'sealed and kept off a wet floor.')
+
+
+def ask_material(ui, title, default):
+    """Ask for the carcass material. Returns 'plywood', 'melamine' or None if cancelled."""
+    while True:
+        v, cancelled = ui.inputBox(MATERIAL_PROMPT, title, default)
+        if cancelled:
+            return None
+        v = v.strip().lower()
+        if v.startswith('p'):
+            return 'plywood'
+        if v.startswith('m'):
+            return 'melamine'
+        ui.messageBox('Please type plywood or melamine.', title)
 
 
 def ask_plies(ui, title, defaults):
@@ -565,6 +591,10 @@ def run(_context: str):
     P('DrawerSlideDrawerHole3', '460.5 mm')
     P('SlidePilotDia', '0.125 in', comment='Pilot holes for slide screws')
     P('SlidePilotDepth', '0.375 in')
+    mel = MATERIAL == 'melamine'
+    P('CarcassSlidePilotDia', '5 mm' if mel else 'SlidePilotDia',
+      comment='Slide holes in the carcass: 5 mm for Euro screws in melamine')
+    P('CarcassSlidePilotDepth', '12 mm' if mel else 'SlidePilotDepth')
     P('DrawerRearGap', '0.75 in', comment='Drawer box back to rear mount rail')
     P('DrawerBoxBottomClear', f'{fmt(BOX_BOTTOM_CLEAR)} in', comment='Opening bottom to drawer box bottom')
     P('DrawerBoxTopClear', f'{fmt(BOX_TOP_CLEAR)} in', comment='Drawer box top to opening top')
@@ -763,6 +793,7 @@ def run(_context: str):
     summary = []
     two_doors = WIDTH > DOOR_SPLIT_WIDTH
     n_drawers = n_leaves = n_hinges = n_shelves = n_false = n_blind = 0   # for the hardware list
+    edge_cm = 0.0        # exposed carcass and front edges, for melamine edge banding
     open_side = {'left': 'right', 'right': 'left'}.get(BLIND)
     for i, (kind, _) in enumerate(secs, 1):
         start = b.tl.count
@@ -797,9 +828,12 @@ def run(_context: str):
             b.holes(rc, rb, 'Slide holes', dh, f'{bx0} + {bw} - {t}', t)
             # slide screw holes: carcass sides
             ch = [(f'DrawerSlideCarcassHole{k} + {by0}', sz) for k in (1, 2, 3)]
-            b.holes(left, left_b, f'Slide holes D{i}', ch, 'BasePlyThick - SlidePilotDepth', 'SlidePilotDepth')
-            b.holes(right, right_b, f'Slide holes D{i}', ch, 'BaseWidth - BasePlyThick', 'SlidePilotDepth')
+            b.holes(left, left_b, f'Slide holes D{i}', ch, 'BasePlyThick - CarcassSlidePilotDepth',
+                    'CarcassSlidePilotDepth', 'CarcassSlidePilotDia')
+            b.holes(right, right_b, f'Slide holes D{i}', ch, 'BaseWidth - BasePlyThick', 'CarcassSlidePilotDepth',
+                    'CarcassSlidePilotDia')
             summary.append(f'{i}: drawer, opening {b.ev(O) / inch:.3f}", box {b.ev(bh) / inch:.3f}" tall')
+            edge_cm += 2 * (b.ev('BaseWidth') + b.ev(f'{O} - DoorGap'))
             n_drawers += 1
             b.group(start, f'Drawer {i}')
             continue
@@ -810,6 +844,7 @@ def run(_context: str):
                    f'{Bt} + DoorGap / 2', f'{O} - DoorGap')
             summary.append(f'{i}: false front, opening {b.ev(O) / inch:.3f}"')
             n_false += 1
+            edge_cm += 2 * (b.ev('BaseWidth') + b.ev(f'{O} - DoorGap'))
             b.group(start, f'False Front {i}')
             continue
 
@@ -826,6 +861,7 @@ def run(_context: str):
                 bx, bdx = 'BlindDoorWidth + DoorGap', 'BaseWidth - BlindDoorWidth - DoorGap'
             b.part(sc, f'S{i} Blind Panel', bx, bdx, '-BasePlyThick', 'BasePlyThick', dz0, dh)
             n_blind += 1
+            edge_cm += 2 * (b.ev(bdx) + b.ev(dh))
         elif two_doors:
             leaves = [('L', '0 in', 'BaseWidth / 2 - DoorGap / 2', 'left'),
                       ('R', 'BaseWidth / 2 + DoorGap / 2', 'BaseWidth / 2 - DoorGap / 2', 'right')]
@@ -835,6 +871,7 @@ def run(_context: str):
         if b.ev(dh) > 40 * inch:
             hz.insert(1, f'{dz0} + {dh} / 2')
         n_leaves += len(leaves)
+        edge_cm += sum(2 * (b.ev(lv[2]) + b.ev(dh)) for lv in leaves)
         n_hinges += len(leaves) * len(hz)
         for tag, x0, dx, side in leaves:
             name = f'S{i} Door {tag}'.strip()
@@ -878,7 +915,9 @@ def run(_context: str):
            + f'\n{screws} confirmat screw holes'
            + ('' if back_ok or not BACK else ' (thin back: stapled into the side rabbets, bottom and rails)')
            + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.'
-           + f'\nPlywood: carcass {PLY} ({ply_inches(PLY):.3f}"), drawer boxes and shelves {BOX_PLY} '
+           + ('\nMelamine carcass and fronts: band the exposed edges, seal the bottom edges of the sides '
+              'and kick plate, and keep it off a wet floor.' if MATERIAL == 'melamine' else '')
+           + f'\nThicknesses: carcass {PLY} {MATERIAL} ({ply_inches(PLY):.3f}"), drawer boxes and shelves {BOX_PLY} '
            f'({ply_inches(BOX_PLY):.3f}"), back {THIN_PLY} ({ply_inches(THIN_PLY):.3f}"), '
            f'drawer bottoms {BOTTOM_PLY or THIN_PLY} ({ply_inches(BOTTOM_PLY or THIN_PLY):.3f}").')
 
@@ -890,10 +929,13 @@ def run(_context: str):
         (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery', 'confirmat'),
         (n_drawers, f'{SLIDE_SPECS[SLIDES]["name"]}, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
          'one pair per drawer', SLIDE_SPECS[SLIDES]['key']),
-        (n_drawers * 12, '#8 x 5/8" flat-head screws' if SLIDES == 'heavy' else '#6 x 5/8" pan-head screws',
-         'drawer slides: 6 into the carcass and 6 into the box per drawer'
+        (n_drawers * (6 if mel else 12), '#8 x 5/8" flat-head screws' if SLIDES == 'heavy' else '#6 x 5/8" pan-head screws',
+         ('drawer slides: 6 into the box per drawer' if mel else
+          'drawer slides: 6 into the carcass and 6 into the box per drawer')
          + (' - into 5/8" box sides use 1/2" screws' if b.ev('BoxPlyThick') < 0.7 * inch else ''),
          SLIDE_SPECS[SLIDES]['screw']),
+        (n_drawers * 6 if mel else 0, 'Euro screws, 6.3 x 13 mm', 'drawer slides into the melamine carcass, 6 per drawer '
+         '(5 mm holes are drilled)', 'slide_screw_euro'),
         (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
          f'{n_leaves} door{"s" if n_leaves != 1 else ""}', 'hinge'),
         (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
@@ -910,6 +952,13 @@ def run(_context: str):
          else 'up through the top rails into the countertop - check the length suits your countertop', 'top_screw'),
         (2 * studs, '#10 x 3" cabinet screws', f'through the two rear rails into the wall studs ({studs} per rail, estimate)', 'wall_screw'),
     ]
+    if mel:   # front edges of the sides and bottom, every edge of the fronts and the top, plus 10%
+        edge_cm += 2 * b.ev('BaseHeight') + b.ev('BaseWidth - 2 * BasePlyThick')
+        if TOP:
+            edge_cm += 2 * b.ev('BaseWidth + BaseDepth + 4 * TopOverhang')
+        rows.append((math.ceil(edge_cm * 1.1 / 30.48), 'Iron-on melamine edge banding, 13/16", feet',
+                     'every edge of the drawer fronts and doors, the front edges of the sides and bottom'
+                     + (', and the top' if TOP else ''), 'edge_band'))
     if BACK and not back_ok:   # sides, bottom edge and the two rear rails, about 4" apart
         rows.append((math.ceil((2 * HEIGHT + 3 * WIDTH) / 4), 'Staples, 1" long (air stapler) and glue',
                      'back panel: into the side rabbets, the bottom edge and the rear rails, about 4" apart',

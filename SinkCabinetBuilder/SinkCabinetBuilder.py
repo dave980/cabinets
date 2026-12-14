@@ -36,6 +36,7 @@ HEIGHT = 34.5          # box height without a top; 36 to the top surface with on
 DEPTH = 24
 HINGE_SIDE = 'left'    # single door (21" wide or less): hinge side, looking at the front
 DOOR_SPLIT_WIDTH = 21  # matches BaseCabinetBuilder
+MATERIAL = 'plywood'   # carcass and fronts: 'plywood' or 'melamine'
 PLY = '3/4'            # carcass and doors: 3/4, 5/8, or measured
 BOX_PLY = '5/8'        # drawer boxes and shelves
 THIN_PLY = '1/4'       # back panel
@@ -55,7 +56,7 @@ def fmt(x):
 
 
 def ask(ui):
-    global BOX_PLY, THIN_PLY, WIDTH, FALSE_FRONT, TOP, BACK, HEIGHT, DEPTH, HINGE_SIDE, PLY
+    global MATERIAL, BOX_PLY, THIN_PLY, WIDTH, FALSE_FRONT, TOP, BACK, HEIGHT, DEPTH, HINGE_SIDE, PLY
 
     def number(msg, default):
         while True:
@@ -111,6 +112,10 @@ def ask(ui):
     back = yes_no('Include a back panel?\n\nUsually No for a sink, so the plumbing can come through.')
     if back is None:
         return False
+    mat = load('BaseCabinetBuilder').ask_material(ui, TITLE, MATERIAL)
+    if mat is None:
+        return False
+    MATERIAL = mat
     ply = load('BaseCabinetBuilder').ask_plies(ui, TITLE, (PLY, BOX_PLY, THIN_PLY))
     if ply is None:
         return False
@@ -131,6 +136,7 @@ def run(_context: str):
     m.NAME = 'Sink base'
     m.HINGE_SIDE = HINGE_SIDE
     m.PLY, m.BOX_PLY, m.THIN_PLY = PLY, BOX_PLY, THIN_PLY
+    m.MATERIAL = MATERIAL
     msg = m.run('')
     msg = 'Sink base: false front over doors, no shelf.\n\n' + (msg or '')
     print(msg)

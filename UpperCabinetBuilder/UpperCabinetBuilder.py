@@ -46,6 +46,7 @@ DOOR_SPLIT_WIDTH = 21          # wider than this (inches) gets two doors
 HINGE_SIDE = 'left'            # hinge side for a single door, looking at the front
 BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
 BLIND_DOOR_WIDTH = 15          # blind corner: width of the one door, on the open side (inches)
+MATERIAL = 'plywood'           # carcass and doors: 'plywood' or 'melamine'
 PLY = '3/4'                    # carcass and doors: 3/4, 5/8, or measured (0.71, 18 mm)
 BOX_PLY = '5/8'                # shelves
 THIN_PLY = '1/4'               # back panel (1/4 ply or hardboard)
@@ -159,6 +160,8 @@ class Builder:
         sk, sg = self.rect(comp, 'XY', name, x0, dx, y0, dy)
         body = self.extrude(comp, sk, sg, z0, dz, NEW).bodies.item(0)
         body.name = name
+        if MATERIAL == 'melamine' and 'PlyThick' in (dx, dy, dz):
+            body.attributes.add('CabinetTools', 'material', 'melamine')   # the CNC export keeps these on their own sheets
         return comp, body
 
     def cut(self, comp, body, name, x0, dx, y0, dy, z0, dz):
@@ -308,7 +311,7 @@ def hardware_list(title, rows):
 
 
 def ask(ui):
-    global WIDTH, HEIGHT, HINGE_SIDE, PLY, BOX_PLY, THIN_PLY
+    global WIDTH, HEIGHT, HINGE_SIDE, PLY, BOX_PLY, THIN_PLY, MATERIAL
     title = 'Upper Cabinet Builder'
     v, cancelled = ui.inputBox(f'Cabinet width in inches.\nDoors: one up to {DOOR_SPLIT_WIDTH}", two above that.',
                                title, fmt(WIDTH))
@@ -334,6 +337,17 @@ def ask(ui):
     if cancelled:
         return False
     HEIGHT = float(v)
+    while True:
+        v, cancelled = ui.inputBox('Carcass and door material: plywood or melamine?\n\n'
+                                   'Melamine: the shelves and back stay plywood, and the exposed edges need '
+                                   'iron-on edge banding.', title, MATERIAL)
+        if cancelled:
+            return False
+        v = v.strip().lower()
+        if v[:1] in ('p', 'm'):
+            MATERIAL = 'plywood' if v.startswith('p') else 'melamine'
+            break
+        ui.messageBox('Please type plywood or melamine.', title)
     plies = []
     for d, prompt in ((PLY, PLY_PROMPT), (BOX_PLY, SHELF_PROMPT), (THIN_PLY, THIN_PROMPT)):
         v = ask_ply(ui, title, d, prompt)
@@ -590,7 +604,7 @@ def run(_context: str):
 
     app.activeViewport.fit()
     msg = (f'Built a {fmt(WIDTH)}" x {fmt(HEIGHT)}" upper cabinet, {b.ev(D) / inch:.3g}" deep.\n'
-           f'Plywood: carcass {PLY} ({ply_inches(PLY):.3f}"), shelves {BOX_PLY} ({ply_inches(BOX_PLY):.3f}"), '
+           f'Thicknesses: carcass {PLY} {MATERIAL} ({ply_inches(PLY):.3f}"), shelves {BOX_PLY} ({ply_inches(BOX_PLY):.3f}"), '
            f'back {THIN_PLY} ({ply_inches(THIN_PLY):.3f}").\n'
            f'{len(leaves)} door{"s" if len(leaves) > 1 else ""}'
            + (f' hinged on the {leaves[0][3]}' if len(leaves) == 1 else '')
@@ -616,6 +630,13 @@ def run(_context: str):
         (n_blind * 4, '#8 x 1-1/4" screws', 'blind panel, from inside through a cleat or the carcass edges', 'top_screw'),
         (2 * studs, '#10 x 3" cabinet screws', f'through the two hanging rails into the wall studs ({studs} per rail, estimate)', 'wall_screw'),
     ]
+    if MATERIAL == 'melamine':   # every door and blind panel edge, front edges of sides, top and bottom, plus 10%
+        edge_in = 2 * HEIGHT + 2 * (WIDTH - 2 * b.ev(T) / inch)
+        edge_in += sum(2 * (b.ev(dx) + b.ev(dh)) / inch for _, _, dx, _ in leaves)
+        if BLIND:
+            edge_in += 2 * (b.ev(bdx) + b.ev(dh)) / inch
+        hw.append((math.ceil(edge_in * 1.1 / 12), 'Iron-on melamine edge banding, 13/16", feet',
+                   'every edge of the doors, and the front edges of the sides, top and bottom', 'edge_band'))
     if not back_ok:
         hw.append((math.ceil((2 * HEIGHT + 4 * WIDTH) / 4), 'Staples, 1" long (air stapler) and glue',
                    'back panel: into the side rabbets, top and bottom edges and both hanging rails, about 4" apart',

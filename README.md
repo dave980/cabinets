@@ -148,6 +148,17 @@ Each script asks for three: the carcass, doors and fronts (3/4 or 5/8); drawer b
 - Drawer bottoms float in a groove; the box corners are glued and stapled. Slide pilot holes go right through the box sides, so the sides need no flip run.
 - The exporter puts each thickness on its own sheets. Mixing thicknesses only saves money when each thickness fills its sheets, so it pays on a batch of cabinets, not on one or two: see `docs/cnc-plan.md`.
 
+### Melamine
+
+Every cabinet script asks for the carcass material first: plywood or melamine. With melamine:
+
+- the carcass, doors and drawer fronts are melamine; drawer boxes, bottoms, shelves and the back stay plywood (staples and slide screws hold poorly in particleboard, and it sags under weight);
+- the drawer slides go into the carcass with Euro screws (6.3 x 13 mm) in 5 mm holes, 12 mm deep;
+- the hardware list adds iron-on edge banding by the foot (every edge of the fronts and doors, the front edges of the carcass, and the top);
+- the CNC export puts melamine parts on their own sheets (`sheet_19.0mm_melamine_1.dxf`), even at the same thickness as plywood parts.
+
+In a garage, seal the bottom edges of the sides and kick plate and keep the cabinet off a wet floor: particleboard swells for good once it soaks up water. DoorBuilder doesn't have the setting; slab fronts from the cabinet scripts do.
+
 ### Joinery
 
 - The base bottom sits in a dado in each side, and the upper top and bottom sit in rabbets at the ends of the sides. Depth is a third of the plywood (`DadoDepth`), with 0.2 mm extra width (`DadoFit`). Set `DADO = False` at the top of a script to leave them out.
