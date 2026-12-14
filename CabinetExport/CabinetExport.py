@@ -148,24 +148,32 @@ def read_part(body, name):
                     side = 'top' if nn.dotProduct(axis) > 0 else 'bottom'
                     floors.append((f, level, side))
 
-    # holes and countersinks, by centre
-    holes = []             # (side or 'thru', kind, dia, depth, centre point in model)
+    # holes and countersinks, by centre. A hole that comes out on a pocket floor
+    # (a confirmat hole into a dado) counts as reaching that face.
+    top_lv = [t1] + [lv for _, lv, sd in floors if sd == 'top']
+    bot_lv = [t0] + [lv for _, lv, sd in floors if sd == 'bottom']
+
+    def at_top(z):
+        return any(abs(z - lv) < TOL for lv in top_lv)
+
+    def at_bot(z):
+        return any(abs(z - lv) < TOL for lv in bot_lv)
+
+    holes = []             # (side or 'thru', kind, dia, depth, centre key)
     for key, items in groups.items():
         lo = min(i[2] for i in items)
         hi = max(i[3] for i in items)
-        top, bot = abs(hi - t1) < TOL, abs(lo - t0) < TOL
+        g_top, g_bot = at_top(hi), at_bot(lo)
         for kind, r, zmin, zmax in items:
             if kind == 'cone':
                 side = 'top' if abs(zmax - t1) < TOL else 'bottom'
                 holes.append((side, 'csk', 2 * r, zmax - zmin, key))
-            elif abs(zmax - t1) < TOL and abs(zmin - t0) < TOL:
+            elif g_top and g_bot:
                 holes.append(('thru', 'hole', 2 * r, None, key))
-            elif top and not (bot and abs(zmin - t0) < TOL):
+            elif g_top:
                 holes.append(('top', 'hole', 2 * r, t1 - zmin, key))
-            elif bot:
-                holes.append(('bottom', 'hole', 2 * r, zmax - t0, key))
             else:
-                holes.append(('top', 'hole', 2 * r, t1 - zmin, key))
+                holes.append(('bottom', 'hole', 2 * r, zmax - t0, key))
     # pocket floors, skipping round ones (hole bottoms)
     pockets = []
     for f, level, side in floors:
