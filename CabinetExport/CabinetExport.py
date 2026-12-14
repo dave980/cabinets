@@ -223,7 +223,7 @@ def read_part(body, name):
     if not outline:
         return None, f'{name}: could not read its outline, skipped'
     part = L.Part(name, thick, w, h, outline, up, down, len(pilots))
-    attr = body.attributes.itemByName('CabinetTools', 'material')
+    attr = (body.nativeObject or body).attributes.itemByName('CabinetTools', 'material')   # tags live on the component's body
     part.material = attr.value if attr else 'plywood'
     return part, None
 
