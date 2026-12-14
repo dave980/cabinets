@@ -13,8 +13,9 @@ Two slide choices:
               02K3220 or Knape & Vogt 8820): 6 drawers, openings
               3 1/2, 3 1/2, 4, 4, 5 1/2, 8"
 The drawer boxes sit closer to the openings than in the other cabinets
-(1/2" above and below), so shallow drawers still hold something, and the
-drawer bottoms default to 1/2" so a drawer of sockets doesn't sag.
+(1/2" above and below), the bottom groove is 1/4" up from the box's lower
+edge (1/2" in the other cabinets), and the drawer bottoms default to 1/2"
+so a drawer of sockets doesn't sag.
 
 This script uses BaseCabinetBuilder from the same repo for all the building,
 so construction, holes, CNC export and the hardware list match the other
@@ -49,6 +50,7 @@ BOX_PLY = '5/8'        # drawer boxes
 THIN_PLY = '1/4'       # back panel
 BOTTOM_PLY = '1/2'     # drawer bottoms
 BOX_CLEAR = 0.5        # inches above and below each drawer box
+BOTTOM_UP = 0.25       # inches, box lower edge to the bottom groove: more room inside
 
 BOTTOM_PROMPT = ('Thickness for the drawer bottoms?\n\n'
                  '1/2 is stiff enough for heavy tools; 1/4 is fine for light ones.')
@@ -145,6 +147,7 @@ def run(_context: str):
     m.NAME = 'Tool chest base'
     m.SLIDES = SLIDES
     m.BOX_TOP_CLEAR = m.BOX_BOTTOM_CLEAR = BOX_CLEAR
+    m.BOTTOM_UP = BOTTOM_UP
     m.PLY, m.BOX_PLY, m.THIN_PLY, m.BOTTOM_PLY = PLY, BOX_PLY, THIN_PLY, BOTTOM_PLY
     msg = m.run('')
     msg = (f'Tool chest base: all drawers, {SLIDES} slides, '

@@ -91,8 +91,8 @@ A base cabinet laid out like a mechanic's tool chest: all drawers, shallow on to
 - Asks: width, slide type, drawer openings (prefilled, scaled to fill the drawer zone), top, height, depth, back, then the plywood thicknesses and the drawer bottom thickness (1/2" by default so a drawer of sockets doesn't sag).
 - **Standard slides** (the same 100 lb, 1/2"-per-side slides): 7 drawers, openings 3, 3, 3, 4, 4, 5, 6 1/2".
 - **Heavy-duty 200 lb slides** (3/4" per side, 53 mm tall, e.g. Lee Valley 02K3220, Knape & Vogt 8820): 6 drawers, openings 3 1/2, 3 1/2, 4, 4, 5 1/2, 8".
-- Drawer boxes sit 1/2" below and above each opening (the other cabinets leave 1" above).
-- BaseCabinetBuilder takes the same settings at the top of the file: `SLIDES`, `BOX_TOP_CLEAR`, `BOX_BOTTOM_CLEAR`, `BOTTOM_PLY`.
+- Drawer boxes sit 1/2" below and above each opening (the other cabinets leave 1" above), and the bottom groove is 1/4" up from the box's lower edge instead of 1/2". Inside depth is the box height less 3/4" with 1/2" bottoms: standard 1 1/4", 1 1/4", 1 1/4", 2 1/4", 2 1/4", 3 1/4", 4 3/4"; heavy 1 3/4", 1 3/4", 2 1/4", 2 1/4", 3 3/4", 6 1/4".
+- BaseCabinetBuilder takes the same settings at the top of the file: `SLIDES`, `BOX_TOP_CLEAR`, `BOX_BOTTOM_CLEAR`, `BOTTOM_UP`, `BOTTOM_PLY`.
 
 ## SinkCabinetBuilder
 

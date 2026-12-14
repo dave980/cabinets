@@ -74,6 +74,7 @@ BOTTOM_PLY = None              # drawer bottoms if not THIN_PLY (tool chest: 1/2
 SLIDES = 'standard'            # 'standard' 100 lb (1/2" per side) or 'heavy' 200 lb (3/4" per side, 53 mm tall)
 BOX_TOP_CLEAR = 1.0            # inches, drawer box top to the opening above
 BOX_BOTTOM_CLEAR = 0.5         # inches, opening bottom to drawer box bottom
+BOTTOM_UP = 0.5                # inches, drawer box lower edge to the bottom groove (tool chest: 1/4)
 SLIDE_SPECS = {
     'standard': dict(width='0.5 in', height='1.375 in', key='slide_pair', screw='slide_screw',
                      name='Drawer slides, side mount, full extension, 100 lb'),
@@ -567,7 +568,7 @@ def run(_context: str):
     P('DrawerRearGap', '0.75 in', comment='Drawer box back to rear mount rail')
     P('DrawerBoxBottomClear', f'{fmt(BOX_BOTTOM_CLEAR)} in', comment='Opening bottom to drawer box bottom')
     P('DrawerBoxTopClear', f'{fmt(BOX_TOP_CLEAR)} in', comment='Drawer box top to opening top')
-    P('DrawerBottomUp', '0.5 in', comment='Drawer box bottom edge to bottom groove')
+    P('DrawerBottomUp', f'{fmt(BOTTOM_UP)} in', comment='Drawer box bottom edge to bottom groove')
     P('ConfirmatLength', '50 mm', comment='Confirmat screw length (7 x 50)')
     P('ConfirmatShankHole', '7 mm', comment='Clearance hole through the face panel')
     P('ConfirmatPilot', '5 mm', comment='Pilot hole into the mating edge')
