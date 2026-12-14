@@ -1,0 +1,10 @@
+{
+    "autodeskProduct": "Fusion",
+    "type": "script",
+    "author": "dave980",
+    "description": {
+        "": "Lay the cabinet's panels out on plywood sheets and write DXF files per sheet for VCarve, plus flip-run files and a cut list"
+    },
+    "supportedOS": "windows|mac",
+    "editEnabled": true
+}

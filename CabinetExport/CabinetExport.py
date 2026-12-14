@@ -1,0 +1,341 @@
+"""
+Export for CNC
+==============
+Lays the panels of the open cabinet design out on plywood sheets and writes
+files for VCarve:
+
+    sheet_<thickness>_<n>.dxf   one per sheet, VCarve datum top-right (X = -u, Y = -v)
+    flip_<part>.dxf             second run for parts with work on the face-down side
+    cutlist.csv                 every part, where it went, and what's left for the flip run
+    summary.txt                 the same in words, with anything that needs a look
+
+DXF layers (apply a saved toolpath template per layer in VCarve):
+    PROFILE_THRU                part outlines: cut outside, through (T4 compression)
+    HOLE_D<dia>_THRU            through holes (helix with T1 or T2)
+    HOLE_D<dia>_Z<depth>        blind holes / hinge cups
+    POCKET_Z<depth>             dados, rabbets, recesses
+    CSK90_D<dia>_Z<depth>       90 degree countersinks (T5 V-bit plunge)
+    LABEL, SHEET_EDGE, TILE_SEAM, KEEP_CLEAR, OUTLINE_REF   reference only, don't cut
+
+Rules come from docs/machine-reference.md and docs/bit-catalogue.md in
+dave980/cnc-control-files; see cnc_layout.py for the numbers.
+
+Edge holes (confirmat pilots into panel edges) can't be drilled on a flatbed.
+They are counted in the cut list and drilled through the face hole at assembly
+with the 7 x 50 step drill.
+"""
+import csv
+import datetime
+import importlib.util
+import os
+import traceback
+
+import adsk.core
+import adsk.fusion
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TITLE = 'Export for CNC'
+PROMPT = True
+MODE = 'rip'                # 'rip' = sheet ripped narrower, ATC on; 'full' = full width, ATC off
+RIP_WIDTH = 1150.0          # mm, pending a measurement of the ATC magazine's inner edge
+FULL_WIDTH = 1219.0         # mm
+SHEET_LENGTH = 2440.0       # mm
+OUT_DIR = None              # None = Documents/Cabinet CNC/<design> <time>
+TOL = 0.05                  # mm
+
+
+def _load_layout():
+    spec = importlib.util.spec_from_file_location('cnc_layout', os.path.join(HERE, 'cnc_layout.py'))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+L = _load_layout()
+
+
+# ---------------------------------------------------------------- reading the design
+
+def _c(p, k):
+    return (p.x, p.y, p.z)[k] * 10.0          # cm -> mm
+
+
+def _vc(v, k):
+    return (v.x, v.y, v.z)[k]
+
+
+class Frame:
+    """Maps model points to part-local x, y seen from the up face."""
+
+    def __init__(self, k, up_top, bb):
+        i, j = (k + 1) % 3, (k + 2) % 3        # e_i x e_j = e_k
+        self.a, self.b = (i, j) if up_top else (j, i)
+        self.a0, self.b0 = _c(bb.minPoint, self.a), _c(bb.minPoint, self.b)
+
+    def xy(self, p):
+        return _c(p, self.a) - self.a0, _c(p, self.b) - self.b0
+
+
+def _loop_poly(loop, fr):
+    """Closed (x, y, bulge) list for a BRep loop, in the frame. None if the loop
+    is a single closed curve."""
+    pts = []
+    for ce in loop.coEdges:
+        e = ce.edge
+        if e.startVertex is None or e.startVertex == e.endVertex:
+            return None
+        s, t = (e.endVertex, e.startVertex) if ce.isOpposedToEdge else (e.startVertex, e.endVertex)
+        p0, p1 = fr.xy(s.geometry), fr.xy(t.geometry)
+        bulge = 0.0
+        if e.geometry.curveType != adsk.core.Curve3DTypes.Line3DCurveType:
+            ok, t0, t1 = e.evaluator.getParameterExtents()
+            ok, pm = e.evaluator.getPointAtParameter((t0 + t1) / 2)
+            m = fr.xy(pm)
+            dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+            c = (dx * dx + dy * dy) ** 0.5
+            if c > 1e-6:
+                cross = dx * (m[1] - p0[1]) - dy * (m[0] - p0[0])
+                h = abs(cross) / c                      # sagitta
+                bulge = (2 * h / c) * (1 if cross < 0 else -1)
+        pts.append((p0[0], p0[1], bulge))
+    return pts
+
+
+def read_part(body, name):
+    """A cnc_layout.Part for a flat panel body, or None (with a reason)."""
+    bb = body.boundingBox
+    dims = [_c(bb.maxPoint, k) - _c(bb.minPoint, k) for k in range(3)]
+    k = dims.index(min(dims))
+    if dims[k] > 40 or sorted(dims)[1] < 20:
+        return None, f'{name}: not a flat panel ({dims[0]:.0f} x {dims[1]:.0f} x {dims[2]:.0f} mm), skipped'
+    t0, t1 = _c(bb.minPoint, k), _c(bb.maxPoint, k)
+    thick = t1 - t0
+    axis = [adsk.core.Vector3D.create(1, 0, 0), adsk.core.Vector3D.create(0, 1, 0),
+            adsk.core.Vector3D.create(0, 0, 1)][k]
+
+    groups = {}            # centre -> list of (kind, radius_mm, zmin, zmax)
+    floors = []            # (face, level, side)
+    pilots = set()
+    plane_faces = []
+    for f in body.faces:
+        g = f.geometry
+        st = g.surfaceType
+        fb = f.boundingBox
+        zmin, zmax = _c(fb.minPoint, k), _c(fb.maxPoint, k)
+        if st in (adsk.core.SurfaceTypes.CylinderSurfaceType, adsk.core.SurfaceTypes.ConeSurfaceType):
+            ax = g.axis
+            ax.normalize()
+            if abs(ax.dotProduct(axis)) > 0.999:
+                o = g.origin
+                key = tuple(round(_c(o, n), 2) for n in range(3) if n != k)
+                if st == adsk.core.SurfaceTypes.CylinderSurfaceType:
+                    r = g.radius * 10
+                else:
+                    r = max(_c(fb.maxPoint, n) - _c(fb.minPoint, n) for n in range(3) if n != k) / 2
+                groups.setdefault(key, []).append(
+                    ('cyl' if st == adsk.core.SurfaceTypes.CylinderSurfaceType else 'cone', r, zmin, zmax))
+            elif abs(ax.dotProduct(axis)) < 0.001:
+                cx = tuple(round((_c(fb.minPoint, n) + _c(fb.maxPoint, n)) / 2, 0) for n in range(3))
+                pilots.add(cx)
+        elif st == adsk.core.SurfaceTypes.PlaneSurfaceType:
+            n = g.normal
+            if abs(n.dotProduct(axis)) > 0.999:
+                level = zmin
+                if abs(level - t1) < TOL or abs(level - t0) < TOL:
+                    plane_faces.append(f)
+                else:
+                    ok, nn = f.evaluator.getNormalAtPoint(f.pointOnFace)
+                    side = 'top' if nn.dotProduct(axis) > 0 else 'bottom'
+                    floors.append((f, level, side))
+
+    # holes and countersinks, by centre
+    holes = []             # (side or 'thru', kind, dia, depth, centre point in model)
+    for key, items in groups.items():
+        lo = min(i[2] for i in items)
+        hi = max(i[3] for i in items)
+        top, bot = abs(hi - t1) < TOL, abs(lo - t0) < TOL
+        for kind, r, zmin, zmax in items:
+            if kind == 'cone':
+                side = 'top' if abs(zmax - t1) < TOL else 'bottom'
+                holes.append((side, 'csk', 2 * r, zmax - zmin, key))
+            elif abs(zmax - t1) < TOL and abs(zmin - t0) < TOL:
+                holes.append(('thru', 'hole', 2 * r, None, key))
+            elif top and not (bot and abs(zmin - t0) < TOL):
+                holes.append(('top', 'hole', 2 * r, t1 - zmin, key))
+            elif bot:
+                holes.append(('bottom', 'hole', 2 * r, zmax - t0, key))
+            else:
+                holes.append(('top', 'hole', 2 * r, t1 - zmin, key))
+    # pocket floors, skipping round ones (hole bottoms)
+    pockets = []
+    for f, level, side in floors:
+        outer = [lp for lp in f.loops if lp.isOuter][0]
+        if outer.coEdges.count == 1:
+            continue
+        pockets.append((side, f, outer, (t1 - level) if side == 'top' else (level - t0)))
+
+    n_top = sum(1 for h in holes if h[0] == 'top') + sum(1 for p in pockets if p[0] == 'top')
+    n_bot = sum(1 for h in holes if h[0] == 'bottom') + sum(1 for p in pockets if p[0] == 'bottom')
+    up_top = n_top >= n_bot
+    upside = 'top' if up_top else 'bottom'
+    fr = Frame(k, up_top, bb)
+    w = dims[fr.a]
+    h = dims[fr.b]
+
+    def key_xy(key):
+        others = [n for n in range(3) if n != k]
+        p = [0.0, 0.0, 0.0]
+        for n, val in zip(others, key):
+            p[n] = val / 10.0
+        return fr.xy(adsk.core.Point3D.create(*p))
+
+    up, down = [], []
+    for side, kind, dia, depth, key in holes:
+        x, y = key_xy(key)
+        feat = L.Feature(kind, depth, x, y, dia)
+        (up if side in ('thru', upside) else down).append(feat)
+    for side, f, outer, depth in pockets:
+        poly = _loop_poly(outer, fr)
+        if poly:
+            (up if side == upside else down).append(L.Feature('pocket', depth, poly=poly))
+
+    # outline: the outer loop of the bigger face at either surface
+    best = None
+    for f in plane_faces:
+        outer = [lp for lp in f.loops if lp.isOuter][0]
+        a = outer.boundingBox
+        area = 1.0
+        for n in range(3):
+            if n != k:
+                area *= _c(a.maxPoint, n) - _c(a.minPoint, n)
+        if best is None or area > best[0]:
+            best = (area, outer)
+    outline = _loop_poly(best[1], fr) if best else None
+    if not outline:
+        return None, f'{name}: could not read its outline, skipped'
+    return L.Part(name, thick, w, h, outline, up, down, len(pilots)), None
+
+
+def read_design(design):
+    parts, notes = [], []
+    seen = {}
+    for occ in design.rootComponent.allOccurrences:
+        if not occ.isLightBulbOn:
+            continue
+        for body in occ.bRepBodies:
+            if not body.isSolid or not body.isLightBulbOn:
+                continue
+            name = occ.component.name
+            seen[name] = seen.get(name, 0) + 1
+            if seen[name] > 1:
+                name = f'{name} {seen[name]}'
+            p, note = read_part(body, name)
+            if p:
+                parts.append(p)
+            if note:
+                notes.append(note)
+    return parts, notes
+
+
+# ---------------------------------------------------------------- writing
+
+def _safe(s):
+    return ''.join(ch if ch.isalnum() or ch in ' ._-' else '_' for ch in s).strip()
+
+
+def export(design, mode, sheet_w, sheet_l, out_dir):
+    parts, notes = read_design(design)
+    if not parts:
+        return None, 'No flat panels found in this design.'
+    os.makedirs(out_dir, exist_ok=True)
+    rows, lines, files = [], [], []
+    total_sheets = 0
+    by_thick = {}
+    for p in parts:
+        by_thick.setdefault(round(p.thick, 1), []).append(p)
+    for t, group in sorted(by_thick.items()):
+        placements, n_sheets, problems = L.layout(group, sheet_w, sheet_l)
+        notes += problems
+        for s in range(n_sheets):
+            fn = f'sheet_{t:.1f}mm_{s + 1}.dxf'
+            L.write_sheet(os.path.join(out_dir, fn), [q for q in placements if q.sheet == s], sheet_w, sheet_l)
+            files.append(fn)
+        total_sheets += n_sheets
+        lines.append(f'{t:.1f} mm plywood: {len(group)} parts on {n_sheets} sheet(s)')
+        for q in placements:
+            p = q.part
+            flip = ''
+            if p.down:
+                if not L.bbox_ok_for_flip(p, q.rot):
+                    notes.append(f'{p.name}: too long for a flip run without tiling - do its face-down work by hand')
+                else:
+                    flip = f'flip_{_safe(p.name)}.dxf'
+                    L.write_flip(os.path.join(out_dir, flip), p, q.rot)
+                    files.append(flip)
+            w, h = q.size()
+            rows.append([p.name, f'{p.thick:.1f}', f'{p.w:.1f}', f'{p.h:.1f}', q.sheet + 1, f'{t:.1f}',
+                         f'{-q.u:.1f}', f'{-q.v:.1f}', q.rot, len(p.up), len(p.down), flip, p.pilots])
+    with open(os.path.join(out_dir, 'cutlist.csv'), 'w', newline='') as f:
+        wr = csv.writer(f)
+        wr.writerow(['Part', 'Thickness mm', 'Width mm', 'Length mm', 'Sheet', 'Sheet thickness',
+                     'X (right edge of part box)', 'Y (rear edge of part box)', 'Rotated', 'Features on sheet run',
+                     'Features face down', 'Flip file', 'Edge holes by hand'])
+        wr.writerows(rows)
+    pil = sum(r[-1] for r in rows)
+    mode_txt = ('Ripped sheet, ATC on the bed: M6 tool changes allowed' if mode == 'rip'
+                else 'Full-width sheet, ATC removed: one file per bit, no M6')
+    summary = [f'Export for CNC - {design.parentDocument.name}',
+               f'{datetime.datetime.now():%Y-%m-%d %H:%M}', '',
+               f'Mode: {mode_txt}', f'Sheet: {sheet_w:.0f} x {sheet_l:.0f} mm', ''] + lines + [
+        f'Sheets to buy: {total_sheets}',
+        f'Flip runs: {sum(1 for r in rows if r[11])}',
+        f'Edge holes to drill by hand at assembly: {pil} (7 x 50 step drill through the face hole)', '',
+        'Checked: 19.1 mm between parts, details 10 mm clear of the tile seams at Y -813 and -1626,',
+        'hole H and insert R (X -25.8) kept clear, parts 12.7 mm inside the sheet edges.',
+        'In VCarve: datum top-right, mm; apply the toolpath template for each layer.',
+        'Then split into tiles with the tile tool and run check_gcode.py before cutting.', '']
+    if notes:
+        summary += ['Needs a look:'] + [f'  - {n}' for n in notes]
+    with open(os.path.join(out_dir, 'summary.txt'), 'w') as f:
+        f.write('\n'.join(summary) + '\n')
+    return out_dir, '\n'.join(summary)
+
+
+def run(_context: str):
+    app = adsk.core.Application.get()
+    ui = app.userInterface
+    design = adsk.fusion.Design.cast(app.activeProduct)
+    if not design:
+        ui.messageBox('Open a cabinet design first.', TITLE)
+        return
+    mode, sheet_w, sheet_l = MODE, None, SHEET_LENGTH
+    if PROMPT:
+        r = ui.messageBox('Cut with the tool changer on the bed?\n\n'
+                          'Yes = sheet ripped narrower first, ATC stays on, bits change by themselves (M6).\n'
+                          'No = full-width sheet, ATC removed, one file per bit.',
+                          TITLE, adsk.core.MessageBoxButtonTypes.YesNoCancelButtonType,
+                          adsk.core.MessageBoxIconTypes.QuestionIconType)
+        if r == adsk.core.DialogResults.DialogCancel:
+            return
+        mode = 'rip' if r == adsk.core.DialogResults.DialogYes else 'full'
+        d = RIP_WIDTH if mode == 'rip' else FULL_WIDTH
+        v, cancelled = ui.inputBox('Sheet width in mm (across the bed, from the fence).', TITLE, f'{d:.0f}')
+        if cancelled:
+            return
+        sheet_w = float(v)
+        v, cancelled = ui.inputBox('Sheet length in mm (along Y, tiled).', TITLE, f'{SHEET_LENGTH:.0f}')
+        if cancelled:
+            return
+        sheet_l = float(v)
+    if sheet_w is None:
+        sheet_w = RIP_WIDTH if mode == 'rip' else FULL_WIDTH
+    if sheet_w > L.BED_U:
+        ui.messageBox(f'{sheet_w:.0f} mm is wider than the bed (1220 mm).', TITLE)
+        return
+    out = OUT_DIR or os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet CNC',
+                                  f'{_safe(design.parentDocument.name)} {datetime.datetime.now():%Y-%m-%d %H%M}')
+    folder, msg = export(design, mode, sheet_w, sheet_l, out)
+    print(msg)
+    if PROMPT:
+        ui.messageBox(msg + (f'\n\nFiles in:\n{folder}' if folder else ''), TITLE)
+    return msg

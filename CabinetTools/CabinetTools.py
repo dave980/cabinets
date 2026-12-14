@@ -8,6 +8,7 @@ Adds a "Cabinets" panel to the Design workspace's Solid tab with buttons that ru
     Corner Cabinet          -> ../CornerCabinetBuilder/CornerCabinetBuilder.py
     Sink Cabinet            -> ../SinkCabinetBuilder/SinkCabinetBuilder.py
     Door / Drawer Front     -> ../DoorBuilder/DoorBuilder.py
+    Export for CNC          -> ../CabinetExport/CabinetExport.py
 
 The scripts are loaded fresh from disk on every click, so a `git pull` in the
 repo is picked up straight away - no reinstall, no restart.
@@ -42,6 +43,8 @@ BUTTONS = [
      'Build a sink base: false front over doors, open back, no shelf', 'SinkCabinetBuilder'),
     ('CabinetToolsDoor', 'Door / Drawer Front',
      'Build slab, shaker or CNC-recessed doors and drawer fronts', 'DoorBuilder'),
+    ('CabinetToolsExport', 'Export for CNC',
+     'Lay the open cabinet out on sheets and write DXF files for VCarve', 'CabinetExport'),
 ]
 
 _handlers = []          # keep event handlers alive

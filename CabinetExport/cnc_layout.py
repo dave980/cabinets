@@ -1,0 +1,319 @@
+"""
+Sheet layout and DXF writing for the cabinet CNC export.
+
+Pure Python (no Fusion), so it can be tested on its own. CabinetExport.py reads
+the panels out of the Fusion design and hands them here as Part objects.
+
+Coordinates
+-----------
+Everything here is in millimetres.
+
+Part-local:  x across the part, y along it, origin at one corner, seen from
+             above the face that will be up on the machine.
+Sheet:       u = distance from the fence (machine X0), v = distance from the
+             sheet's rear edge (work Y0). Written to the DXF as X = -u, Y = -v,
+             which matches the VCarve job datum at the top-right corner.
+
+The machine rules come from docs/machine-reference.md and docs/bit-catalogue.md
+in dave980/cnc-control-files (read 2026-12-13):
+  - 19.1 mm between parts (1/4" bit cutting outside the line);
+  - tile seams at sheet Y -813 and -1626: no detail within 10 mm of a seam,
+    plain straight edges may cross;
+  - hole H for the tiling pin, and insert R under it, kept clear;
+  - bed X 0 to -1220, Y travel 1200 (flip-run parts must fit without tiling).
+"""
+import math
+
+GAP = 19.1                  # mm between parts
+EDGE_MARGIN = 12.7          # mm from the sheet edges to a part's outline
+SEAMS = (813.0, 1626.0)     # sheet v of the tile seams
+SEAM_CLEAR = 10.0           # details at least this far from a seam
+PIN_U = 25.8                # pin (insert R) distance from the fence
+# Hole H is drilled at machine Y -1100 (sheet v 1085.5) at the end of tile 1, and
+# again one tile later (sheet v 1898.5): those spots must be waste, clear of parts.
+H_V = (1085.5, 1898.5)
+H_HALF = 25.0               # mm half-size of the square kept clear round each H
+# Insert R (brass) sits under sheet v 272.5, 1085.5 and 1898.5 as the sheet moves.
+# A part may cover it, but no through cut (outline) within 15 mm + the bit radius.
+R_V = (272.5, 1085.5, 1898.5)
+R_CLEAR = 18.2
+FLIP_MAX_V = 1185.0         # a flip-run part must fit Y travel without tiling
+BED_U = 1220.0
+GRAIN_WORDS = ('side', 'door', 'front', 'back', 'blind', 'panel')
+
+
+class Feature:
+    """One machining feature on a part, in part-local mm.
+
+    kind: 'hole' (dia, depth or None for through), 'csk' (dia at the face, depth),
+          'pocket' (poly = closed list of (x, y, bulge), depth)
+    """
+
+    def __init__(self, kind, depth=None, x=0.0, y=0.0, dia=0.0, poly=None):
+        self.kind, self.depth, self.x, self.y, self.dia, self.poly = kind, depth, x, y, dia, poly
+
+    def layer(self, thick):
+        if self.kind == 'hole':
+            if self.depth is None or self.depth >= thick - 0.05:
+                return f'HOLE_D{self.dia:.1f}_THRU'
+            return f'HOLE_D{self.dia:.1f}_Z{self.depth:.1f}'
+        if self.kind == 'csk':
+            return f'CSK90_D{self.dia:.1f}_Z{self.depth:.1f}'
+        return f'POCKET_Z{self.depth:.2f}'
+
+    def extent(self):
+        """(xmin, ymin, xmax, ymax) in part-local mm."""
+        if self.kind == 'pocket':
+            xs = [p[0] for p in self.poly]
+            ys = [p[1] for p in self.poly]
+            return min(xs), min(ys), max(xs), max(ys)
+        r = self.dia / 2
+        return self.x - r, self.y - r, self.x + r, self.y + r
+
+
+class Part:
+    """A flat panel. outline: closed list of (x, y, bulge) in part-local mm,
+    seen from the up face. up / down: features opening on each face; through
+    holes are in `up`. pilots: edge holes the CNC can't drill."""
+
+    def __init__(self, name, thick, w, h, outline, up, down, pilots=0):
+        self.name, self.thick, self.w, self.h = name, thick, w, h
+        self.outline, self.up, self.down, self.pilots = outline, up, down, pilots
+        self.grain = any(k in name.lower() for k in GRAIN_WORDS)
+
+    def area(self):
+        return self.w * self.h
+
+
+# ---------------------------------------------------------------- transforms
+
+def _rot(x, y, w, h, rot):
+    """Part-local point to placed offset for rotation 0 or 90 (counter-clockwise
+    seen from above, in u/v terms)."""
+    if rot == 0:
+        return x, y
+    return h - y, x
+
+
+def _size(p, rot):
+    return (p.w, p.h) if rot == 0 else (p.h, p.w)
+
+
+class Placement:
+    def __init__(self, part, sheet, u, v, rot):
+        self.part, self.sheet, self.u, self.v, self.rot = part, sheet, u, v, rot
+
+    def size(self):
+        return _size(self.part, self.rot)
+
+    def to_sheet(self, x, y):
+        a, b = _rot(x, y, self.part.w, self.part.h, self.rot)
+        return self.u + a, self.v + b
+
+    def rect(self):
+        w, h = self.size()
+        return self.u, self.v, self.u + w, self.v + h
+
+
+# ---------------------------------------------------------------- layout rules
+
+def _details_v(part, rot, v0):
+    """Sheet-v intervals of everything that must stay clear of a tile seam:
+    each feature, each outline vertex and each curved outline segment."""
+    out = []
+    for f in part.up:
+        x0, y0, x1, y1 = f.extent()
+        pts = [_rot(x0, y0, part.w, part.h, rot), _rot(x1, y1, part.w, part.h, rot)]
+        out.append((v0 + min(p[1] for p in pts), v0 + max(p[1] for p in pts)))
+    n = len(part.outline)
+    for i, (x, y, bulge) in enumerate(part.outline):
+        a = v0 + _rot(x, y, part.w, part.h, rot)[1]
+        out.append((a, a))
+        if abs(bulge) > 1e-9:
+            x2, y2, _ = part.outline[(i + 1) % n]
+            b = v0 + _rot(x2, y2, part.w, part.h, rot)[1]
+            out.append((min(a, b) - 1, max(a, b) + 1))
+    return out
+
+
+def seam_ok(part, rot, v0):
+    for s in SEAMS:
+        for a, b in _details_v(part, rot, v0):
+            if not (b < s - SEAM_CLEAR or a > s + SEAM_CLEAR):
+                return False
+    return True
+
+
+def _overlap(a, b, gap=0.0):
+    return not (a[2] + gap <= b[0] or b[2] + gap <= a[0] or a[3] + gap <= b[1] or b[3] + gap <= a[1])
+
+
+def keepouts():
+    return [(PIN_U - H_HALF, v - H_HALF, PIN_U + H_HALF, v + H_HALF) for v in H_V]
+
+
+def clear_of_insert(r):
+    """True if no edge of rectangle r passes within R_CLEAR of insert R."""
+    for v in R_V:
+        outside = (PIN_U < r[0] - R_CLEAR or PIN_U > r[2] + R_CLEAR or v < r[1] - R_CLEAR or v > r[3] + R_CLEAR)
+        inside = (r[0] + R_CLEAR < PIN_U < r[2] - R_CLEAR and r[1] + R_CLEAR < v < r[3] - R_CLEAR)
+        if not (outside or inside):
+            return False
+    return True
+
+
+def layout(parts, sheet_w, sheet_l):
+    """Place every part on as few sheets as it takes. Returns (placements, problems)."""
+    problems = []
+    todo = sorted(parts, key=lambda p: (-p.area(), p.name))
+    sheets = []          # list of lists of Placement
+    placements = []
+    umax, vmax = sheet_w - EDGE_MARGIN, sheet_l - EDGE_MARGIN
+    kos = keepouts()
+
+    def fits(sheet, part, rot, u, v):
+        w, h = _size(part, rot)
+        r = (u, v, u + w, v + h)
+        if r[0] < EDGE_MARGIN - 1e-6 or r[1] < EDGE_MARGIN - 1e-6 or r[2] > umax + 1e-6 or r[3] > vmax + 1e-6:
+            return False
+        if any(_overlap(r, k) for k in kos) or not clear_of_insert(r):
+            return False
+        if any(_overlap(r, q.rect(), GAP - 1e-6) for q in sheet):
+            return False
+        return True
+
+    def try_sheet(sheet, idx, part):
+        us = {EDGE_MARGIN, PIN_U + R_CLEAR + 0.1} | {q.rect()[2] + GAP for q in sheet} | {k[2] + GAP for k in kos}
+        vs = {EDGE_MARGIN} | {q.rect()[3] + GAP for q in sheet} | {k[3] + GAP for k in kos} | \
+            {v + R_CLEAR + 0.1 for v in R_V}
+        rots = (0,) if part.grain and part.h >= part.w else (90,) if part.grain else (0, 90)
+        for v in sorted(vs):
+            for u in sorted(us):
+                for rot in rots:
+                    if not fits(sheet, part, rot, u, v):
+                        continue
+                    # nudge toward the front until no detail sits on a seam
+                    for k in range(0, 200):
+                        vv = v + k * 1.0
+                        if not fits(sheet, part, rot, u, vv):
+                            break
+                        if seam_ok(part, rot, vv):
+                            return Placement(part, idx, u, vv, rot)
+        return None
+
+    for part in todo:
+        if min(part.w, part.h) > sheet_w - 2 * EDGE_MARGIN or max(part.w, part.h) > sheet_l - 2 * EDGE_MARGIN:
+            problems.append(f'{part.name} ({part.w:.0f} x {part.h:.0f} mm) is bigger than the sheet')
+            continue
+        pl = None
+        for i, s in enumerate(sheets):
+            pl = try_sheet(s, i, part)
+            if pl:
+                break
+        if pl is None:
+            sheets.append([])
+            pl = try_sheet(sheets[-1], len(sheets) - 1, part)
+        if pl is None:
+            problems.append(f'{part.name}: no place on a sheet keeps its details off the tile seams')
+            continue
+        sheets[pl.sheet].append(pl)
+        placements.append(pl)
+    return placements, len(sheets), problems
+
+
+# ---------------------------------------------------------------- DXF (R12)
+
+class Dxf:
+    def __init__(self):
+        self.out = []
+
+    def _g(self, code, value):
+        if isinstance(value, float):
+            value = f'{value:.4f}'
+        self.out.append(f'{code}\n{value}\n')
+
+    def poly(self, layer, pts):
+        """Closed polyline; pts = [(X, Y, bulge)] in DXF coordinates."""
+        g = self._g
+        g(0, 'POLYLINE'); g(8, layer); g(66, 1); g(70, 1); g(10, 0.0); g(20, 0.0); g(30, 0.0)
+        for x, y, b in pts:
+            g(0, 'VERTEX'); g(8, layer); g(10, float(x)); g(20, float(y)); g(30, 0.0)
+            if abs(b) > 1e-9:
+                g(42, float(b))
+        g(0, 'SEQEND'); g(8, layer)
+
+    def circle(self, layer, x, y, r):
+        g = self._g
+        g(0, 'CIRCLE'); g(8, layer); g(10, float(x)); g(20, float(y)); g(30, 0.0); g(40, float(r))
+
+    def text(self, layer, x, y, height, s):
+        g = self._g
+        g(0, 'TEXT'); g(8, layer); g(10, float(x)); g(20, float(y)); g(30, 0.0); g(40, float(height)); g(1, s)
+
+    def save(self, path):
+        with open(path, 'w', newline='\n') as f:
+            f.write('0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n')
+            f.write('0\nSECTION\n2\nENTITIES\n')
+            f.write(''.join(self.out))
+            f.write('0\nENDSEC\n0\nEOF\n')
+
+
+def _placed_poly(pl, poly):
+    """Part-local polyline -> DXF points for a placement. Rotation keeps the
+    turning direction, so bulges carry over unchanged."""
+    out = []
+    for x, y, b in poly:
+        u, v = pl.to_sheet(x, y)
+        out.append((-u, -v, b))
+    return out
+
+
+def write_sheet(path, placements, sheet_w, sheet_l):
+    d = Dxf()
+    d.poly('SHEET_EDGE', [(0, 0, 0), (-sheet_w, 0, 0), (-sheet_w, -sheet_l, 0), (0, -sheet_l, 0)])
+    for s in SEAMS:
+        if s < sheet_l:
+            d.poly('TILE_SEAM', [(0, -s, 0), (-sheet_w, -s, 0), (-sheet_w, -s - 0.01, 0), (0, -s - 0.01, 0)])
+    for v in R_V:
+        d.circle('INSERT_R', -PIN_U, -v, 15.0)
+    for k in keepouts():
+        d.poly('KEEP_CLEAR', [(-k[0], -k[1], 0), (-k[2], -k[1], 0), (-k[2], -k[3], 0), (-k[0], -k[3], 0)])
+    for pl in placements:
+        p = pl.part
+        d.poly('PROFILE_THRU', _placed_poly(pl, p.outline))
+        for f in p.up:
+            if f.kind == 'pocket':
+                d.poly(f.layer(p.thick), _placed_poly(pl, f.poly))
+            else:
+                u, v = pl.to_sheet(f.x, f.y)
+                d.circle(f.layer(p.thick), -u, -v, f.dia / 2)
+        w, h = pl.size()
+        tag = p.name + (' (FLIP)' if p.down else '')
+        d.text('LABEL', -(pl.u + w - 10), -(pl.v + 30), 12, tag)
+    d.save(path)
+
+
+def write_flip(path, part, rot):
+    """Second run for one part: turned over on its long edge, set against the
+    fence (X0) and the end stop (sheet Y0). Only the face-down features."""
+    w, h = _size(part, rot)
+    pl = Placement(part, 0, 0.0, 0.0, rot)
+    # the part is turned over its long (v) edge, so u mirrors across the placed width
+    d = Dxf()
+    outline = _placed_poly(pl, part.outline)
+    d.poly('OUTLINE_REF', [(-(w + x), y, -b) for x, y, b in outline])
+    for f in part.down:
+        if f.kind == 'pocket':
+            pts = _placed_poly(pl, f.poly)
+            d.poly(f.layer(part.thick), [(-(w + x), y, -b) for x, y, b in pts])
+        else:
+            u, v = pl.to_sheet(f.x, f.y)
+            d.circle(f.layer(part.thick), -(w - u), -v, f.dia / 2)
+    d.text('LABEL', -(w - 10), -30, 12, part.name + ' face down side')
+    d.save(path)
+    return w, h
+
+
+def bbox_ok_for_flip(part, rot):
+    w, h = _size(part, rot)
+    return h <= FLIP_MAX_V and w <= BED_U
