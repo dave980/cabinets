@@ -99,4 +99,6 @@ No 5 mm drill is needed: the 1/8" bit helix-mills the 5 mm holes. Hole sizes nee
 5. **Drawer slides:** 20" soft-close 3-fold ball-bearing side-mount slides (Amazon, 6 pairs). The scripts now use 1/2" side clearance; measure the hole positions when they arrive.
 6. **CAM:** VCarve. Export one DXF per sheet with a layer per operation, as above.
 
-Next step: the exporter, checked against the machine reference and the bit catalogue. Nothing is cut until a dry run with `$C` and `check_gcode.py` passes.
+7. **Joinery:** confirmat 7 x 50 mm for both 5/8" and 3/4" plywood, plus a dado for the base bottom and rabbets for the upper top and bottom.
+
+The exporter (`CabinetExport`, "Export for CNC" on the toolbar) is built: see the README. Still to do before cutting: VCarve toolpath templates for each layer, measuring the ATC magazine's inner edge for the rip width, and a dry run with `$C` and `check_gcode.py`.

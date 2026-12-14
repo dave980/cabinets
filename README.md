@@ -128,4 +128,21 @@ To match BaseCabinetBuilder: drawer front width = `BaseWidth`, height = `Section
 
 ## CNC
 
-The plan for laying parts out on sheets and machining both faces is in [`docs/cnc-plan.md`](docs/cnc-plan.md). It has a few decisions to settle before the exporter is built.
+The plan and the decisions behind it are in [`docs/cnc-plan.md`](docs/cnc-plan.md).
+
+### Joinery
+
+- The base bottom sits in a dado in each side, and the upper top and bottom sit in rabbets at the ends of the sides. Depth is a third of the plywood (`DadoDepth`), with 0.2 mm extra width (`DadoFit`). Set `DADO = False` at the top of a script to leave them out.
+- Confirmat 7 x 50 mm screws hold every joint. The same screw suits 5/8" and 3/4" plywood (it is made for 16 to 19 mm panels). Where a joint is in a dado, the clearance hole and pilot follow the thinner face.
+
+### Export for CNC (toolbar button)
+
+Lays the panels of the open cabinet design out on plywood sheets and writes, into `Documents/Cabinet CNC/<design> <time>/`:
+
+- `sheet_<thickness>_<n>.dxf`: one per sheet, VCarve datum top-right, mm. One layer per operation: `PROFILE_THRU`, `HOLE_D<dia>_THRU`, `HOLE_D<dia>_Z<depth>`, `POCKET_Z<depth>` (dados, rabbets, grooves), `CSK90_D<dia>_Z<depth>`. Reference layers (`SHEET_EDGE`, `TILE_SEAM`, `KEEP_CLEAR`, `INSERT_R`, `LABEL`) are not for cutting.
+- `flip_<part>.dxf`: the second run for each part with work on the face-down side (mostly confirmat countersinks). The part is turned over on its long edge and set against the fence and the end stop.
+- `cutlist.csv` and `summary.txt`: where every part went, sheets to buy, flip runs, and edge holes to drill by hand at assembly.
+
+It asks whether the tool changer stays on the bed (sheet ripped to about 1150 mm, M6 allowed) or comes off (full 1219 mm sheet, one file per bit). The layout keeps 19.1 mm between parts, keeps every hole, pocket and corner 10 mm clear of the tile seams at Y -813 and -1626, keeps hole H clear, keeps cuts away from insert R, and keeps grain-direction parts (sides, doors, fronts, backs) long way along the sheet. Rules and numbers come from `docs/machine-reference.md` and `docs/bit-catalogue.md` in dave980/cnc-control-files.
+
+Edge holes (confirmat pilots into panel edges) can't be drilled on a flatbed: clamp the joint and drill through the face hole with the 7 x 50 step drill.
