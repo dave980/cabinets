@@ -879,7 +879,8 @@ def run(_context: str):
            + ('' if back_ok or not BACK else ' (thin back: stapled into the side rabbets, bottom and rails)')
            + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.'
            + f'\nPlywood: carcass {PLY} ({ply_inches(PLY):.3f}"), drawer boxes and shelves {BOX_PLY} '
-           f'({ply_inches(BOX_PLY):.3f}"), back and drawer bottoms {THIN_PLY} ({ply_inches(THIN_PLY):.3f}").')
+           f'({ply_inches(BOX_PLY):.3f}"), back {THIN_PLY} ({ply_inches(THIN_PLY):.3f}"), '
+           f'drawer bottoms {BOTTOM_PLY or THIN_PLY} ({ply_inches(BOTTOM_PLY or THIN_PLY):.3f}").')
 
     # ---------- hardware list ----------
     euro = abs(b.ev('HingePlateHoleDia') - 0.5) < 0.01          # 5 mm holes -> Euro screws
