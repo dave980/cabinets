@@ -7,6 +7,7 @@ Adds a "Cabinets" panel to the Design workspace's Solid tab with buttons that ru
     Upper Cabinet           -> ../UpperCabinetBuilder/UpperCabinetBuilder.py
     Corner Cabinet          -> ../CornerCabinetBuilder/CornerCabinetBuilder.py
     Sink Cabinet            -> ../SinkCabinetBuilder/SinkCabinetBuilder.py
+    Tool Chest              -> ../ToolChestBuilder/ToolChestBuilder.py
     Door / Drawer Front     -> ../DoorBuilder/DoorBuilder.py
     Export for CNC          -> ../CabinetExport/CabinetExport.py
 
@@ -41,6 +42,8 @@ BUTTONS = [
      'Build a blind corner cabinet, base or upper', 'CornerCabinetBuilder'),
     ('CabinetToolsSink', 'Sink Cabinet',
      'Build a sink base: false front over doors, open back, no shelf', 'SinkCabinetBuilder'),
+    ('CabinetToolsChest', 'Tool Chest',
+     'Build a tool chest base: graduated drawers, standard or heavy-duty slides', 'ToolChestBuilder'),
     ('CabinetToolsDoor', 'Door / Drawer Front',
      'Build slab, shaker or CNC-recessed doors and drawer fronts', 'DoorBuilder'),
     ('CabinetToolsExport', 'Export for CNC',

@@ -111,5 +111,19 @@
         "supplier": "any hardware store",
         "pack": 1000,
         "check": "Drawer boxes: through the sides into the ends of the front and back. Keep staples clear of the bottom groove."
+    },
+    "slide_pair_heavy": {
+        "item": "Heavy-duty drawer slides, side mount, full extension, 200 lb, 20\" (pair)",
+        "code": "Lee Valley 02K3220 (20\", 200 lb); or Knape & Vogt 8820 / 8815",
+        "supplier": "Lee Valley, cabinetparts.com",
+        "pack": 1,
+        "check": "200 lb slides need 3/4\" side clearance and are 53 mm (2.09\") tall, which the scripts use when SLIDES = heavy. When they arrive, measure the screw hole positions on the cabinet member and the drawer member and match the DrawerSlide...Hole parameters."
+    },
+    "slide_screw_heavy": {
+        "item": "#8 x 5/8\" flat-head screws for heavy-duty slides",
+        "code": "generic",
+        "supplier": "any hardware store",
+        "pack": 100,
+        "check": "Knape & Vogt recommend #8 or #10 x 5/8\" flathead for their heavy-duty slides."
     }
 }

@@ -70,6 +70,16 @@ NAME = None                    # cabinet name for the hardware list title (set b
 PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measured (0.71, 18 mm)
 BOX_PLY = '5/8'                # drawer boxes and shelves
 THIN_PLY = '1/4'               # back panel and drawer bottoms (1/4 ply or hardboard)
+BOTTOM_PLY = None              # drawer bottoms if not THIN_PLY (tool chest: 1/2)
+SLIDES = 'standard'            # 'standard' 100 lb (1/2" per side) or 'heavy' 200 lb (3/4" per side, 53 mm tall)
+BOX_TOP_CLEAR = 1.0            # inches, drawer box top to the opening above
+BOX_BOTTOM_CLEAR = 0.5         # inches, opening bottom to drawer box bottom
+SLIDE_SPECS = {
+    'standard': dict(width='0.5 in', height='1.375 in', key='slide_pair', screw='slide_screw',
+                     name='Drawer slides, side mount, full extension, 100 lb'),
+    'heavy': dict(width='0.75 in', height='2.09 in', key='slide_pair_heavy', screw='slide_screw_heavy',
+                  name='Heavy-duty drawer slides, side mount, full extension, 200 lb'),
+}
 DADO = True                    # sit the bottom in a dado in each side
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
@@ -525,7 +535,8 @@ def run(_context: str):
         P('BaseHeight', 'CabinetHeight - BasePlyThick', comment='Floor to underside of top (box height)')
     else:
         P('BaseHeight', 'CabinetHeight', comment='Box height (no top panel)')
-    P('BasePlyThin', f'{ply_inches(THIN_PLY):.4f} in', comment='Back panel and drawer bottoms')
+    P('BasePlyThin', f'{ply_inches(THIN_PLY):.4f} in', comment='Back panel')
+    P('DrawerBottomThick', f'{ply_inches(BOTTOM_PLY or THIN_PLY):.4f} in', comment='Drawer box bottoms')
     P('BackThick', 'BasePlyThin' if BACK else '0 in',
       comment='Back panel thickness' if BACK else 'No back panel: rails flush with the back edge')
     P('BaseFrontUpperRailWidth', '2 in')
@@ -537,13 +548,13 @@ def run(_context: str):
     if BLIND:
         P('BlindDoorWidth', f'{fmt(BLIND_DOOR_WIDTH)} in', comment=f'Blind corner: door on the open side ({BLIND} side is blind)')
     P('DrawerSlideLength', '19.625 in')
-    P('DrawerSlideHeight', '1.375 in')
+    P('DrawerSlideHeight', SLIDE_SPECS[SLIDES]['height'], comment=f'{SLIDES} slides')
     P('DadoDepth', 'BasePlyThick / 3' if DADO else '0 in', comment='Dado for the bottom, into each side')
     P('DadoFit', '0.2 mm' if DADO else '0 in', comment='Extra dado width so the panel slides in')
     P('BackRabbet', 'BasePlyThick / 2' if BACK else '0 in',
       comment='Thin back: rabbet depth into each side (back is stapled into it)')
     P('BackFit', '0.3 mm', comment='Extra rabbet width so the back drops in')
-    P('DrawerSlideWidth', '0.5 in', comment='Clearance per side for the slide (45 mm ball-bearing slides)')
+    P('DrawerSlideWidth', SLIDE_SPECS[SLIDES]['width'], comment=f'Clearance per side for the {SLIDES} slides')
     P('DrawerSlideSetback', '0 in', comment='Slide front back from carcass front')
     P('DrawerSlideCarcassHole1', '1.9375 in')
     P('DrawerSlideCarcassHole2', '4.5 in')
@@ -554,8 +565,8 @@ def run(_context: str):
     P('SlidePilotDia', '0.125 in', comment='Pilot holes for slide screws')
     P('SlidePilotDepth', '0.375 in')
     P('DrawerRearGap', '0.75 in', comment='Drawer box back to rear mount rail')
-    P('DrawerBoxBottomClear', '0.5 in', comment='Opening bottom to drawer box bottom')
-    P('DrawerBoxTopClear', '1 in', comment='Drawer box top to opening top')
+    P('DrawerBoxBottomClear', f'{fmt(BOX_BOTTOM_CLEAR)} in', comment='Opening bottom to drawer box bottom')
+    P('DrawerBoxTopClear', f'{fmt(BOX_TOP_CLEAR)} in', comment='Drawer box top to opening top')
     P('DrawerBottomUp', '0.5 in', comment='Drawer box bottom edge to bottom groove')
     P('ConfirmatLength', '50 mm', comment='Confirmat screw length (7 x 50)')
     P('ConfirmatShankHole', '7 mm', comment='Clearance hole through the face panel')
@@ -619,7 +630,7 @@ def run(_context: str):
     inch = 2.54
     problems = []
     min_box = max(b.ev('DrawerSlideHeight'),
-                  b.ev('DrawerBottomUp + BasePlyThin + wiggle')) + 0.25 * inch
+                  b.ev('DrawerBottomUp + DrawerBottomThick + wiggle')) + 0.25 * inch
     for i, (k, v) in enumerate(secs, 1):
         op = b.ev(f'Section{i}Opening')
         if k == 'drawer' and b.ev(f'Section{i}BoxHeight') < min_box:
@@ -762,7 +773,7 @@ def run(_context: str):
             sc.name = f'Drawer {i}'
             tag = f'D{i}'
             bz, bh = f'Section{i}BoxZ', f'Section{i}BoxHeight'
-            gz, gh = f'{bz} + DrawerBottomUp', 'BasePlyThin + wiggle'
+            gz, gh = f'{bz} + DrawerBottomUp', 'DrawerBottomThick + wiggle'
             lc, lb = b.part(sc, f'{tag} Left', bx0, t, by0, bd, bz, bh)
             rc, rb = b.part(sc, f'{tag} Right', f'{bx0} + {bw} - {t}', t, by0, bd, bz, bh)
             fc, fb = b.part(sc, f'{tag} Front', f'{bx0} + {t}', f'{bw} - 2 * {t}', by0, t, bz, bh)
@@ -774,7 +785,7 @@ def run(_context: str):
             b.cut(kc, kb, 'Bottom groove', bx0, bw, f'{by0} + {bd} - {t}', gd, gz, gh)
             b.part(sc, f'{tag} Bottom', f'{bx0} + {t} - {gd} + wiggle', f'{bw} - 2 * {t} + 2 * ( {gd} - wiggle )',
                    f'{by0} + {t} - {gd} + wiggle', f'{bd} - 2 * {t} + 2 * ( {gd} - wiggle )',
-                   f'{gz} + wiggle / 2', 'BasePlyThin')
+                   f'{gz} + wiggle / 2', 'DrawerBottomThick')
             b.part(sc, f'{tag} Door', '0 in', 'BaseWidth', '-BasePlyThick', 'BasePlyThick',
                    f'{Bt} + DoorGap / 2', f'{O} - DoorGap')
             # slide screw holes: drawer box sides
@@ -875,10 +886,12 @@ def run(_context: str):
     top_rail_screws = 2 * max(2, math.ceil(WIDTH / 8))
     rows = [
         (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery', 'confirmat'),
-        (n_drawers, f'Drawer slides, side mount, full extension, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
-         'one pair per drawer', 'slide_pair'),
-        (n_drawers * 12, '#6 x 5/8" pan-head screws', 'drawer slides: 6 into the carcass and 6 into the box per drawer'
-         + (' - into 5/8" box sides use 1/2" screws' if b.ev('BoxPlyThick') < 0.7 * inch else ''), 'slide_screw'),
+        (n_drawers, f'{SLIDE_SPECS[SLIDES]["name"]}, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
+         'one pair per drawer', SLIDE_SPECS[SLIDES]['key']),
+        (n_drawers * 12, '#8 x 5/8" flat-head screws' if SLIDES == 'heavy' else '#6 x 5/8" pan-head screws',
+         'drawer slides: 6 into the carcass and 6 into the box per drawer'
+         + (' - into 5/8" box sides use 1/2" screws' if b.ev('BoxPlyThick') < 0.7 * inch else ''),
+         SLIDE_SPECS[SLIDES]['screw']),
         (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
          f'{n_leaves} door{"s" if n_leaves != 1 else ""}', 'hinge'),
         (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
