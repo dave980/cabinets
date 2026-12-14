@@ -103,7 +103,7 @@
         "code": "match your stapler (crown and gauge)",
         "supplier": "any hardware store",
         "pack": 1000,
-        "check": "Back panel: into the side rabbets, the rear edge of the bottom and the two rear rails."
+        "check": "Back panel: into the side rabbets and the edges and rails behind it."
     },
     "box_staple": {
         "item": "Staples, 1-1/4\" long, for the air stapler, plus wood glue",

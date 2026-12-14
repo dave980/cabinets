@@ -780,8 +780,9 @@ def run(_context: str):
             # slide screw holes: drawer box sides
             sz = f'Section{i}SlideZ'
             dh = [(f'{by0} + DrawerSlideDrawerHole{k}', sz) for k in (1, 2, 3)]
-            b.holes(lc, lb, 'Slide holes', dh, bx0, 'SlidePilotDepth')
-            b.holes(rc, rb, 'Slide holes', dh, f'{bx0} + {bw} - SlidePilotDepth', 'SlidePilotDepth')
+            # through the box sides, so they're drilled in the same pass as the bottom groove (no flip run)
+            b.holes(lc, lb, 'Slide holes', dh, bx0, t)
+            b.holes(rc, rb, 'Slide holes', dh, f'{bx0} + {bw} - {t}', t)
             # slide screw holes: carcass sides
             ch = [(f'DrawerSlideCarcassHole{k} + {by0}', sz) for k in (1, 2, 3)]
             b.holes(left, left_b, f'Slide holes D{i}', ch, 'BasePlyThick - SlidePilotDepth', 'SlidePilotDepth')
