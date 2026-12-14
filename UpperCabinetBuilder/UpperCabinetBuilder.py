@@ -159,6 +159,10 @@ class Builder:
         body.name = name
         return comp, body
 
+    def cut(self, comp, body, name, x0, dx, y0, dy, z0, dz):
+        sk, sg = self.rect(comp, 'XY', name, x0, dx, y0, dy)
+        self.extrude(comp, sk, sg, z0, dz, CUT, [body])
+
     def circles(self, comp, kind, name, centers, dia):
         """Equal circles at (u, v) centres; a circle sharing a coordinate with
         one already placed is lined up with it instead of dimensioned."""
@@ -454,7 +458,7 @@ def run(_context: str):
     right, right_b = b.part(root, 'Right Side', f'{W} - {T}', T, '0 in', D, '0 in', H)
     if DADO:   # rabbets at the top and bottom ends of each side, stopped at the back panel
         for nm, z0 in (('Top rabbet', f'{H} - {T} - DadoFit'), ('Bottom rabbet', '-1 in')):
-            zl = f'{T} + DadoFit + 1 in' if z0 == '-1 in' else f'{T} + DadoFit + 1 in'
+            zl = f'{T} + DadoFit + 1 in'
             b.cut(left, left_b, nm, f'{T} - DadoDepth', 'DadoDepth + 1 mm', '-1 in', 'PanelDepth + DadoRunout + 1 in',
                   z0, zl)
             b.cut(right, right_b, nm, f'{W} - {T} - 1 mm', 'DadoDepth + 1 mm', '-1 in',
