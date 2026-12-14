@@ -162,10 +162,29 @@ def clear_of_insert(r):
     return True
 
 
+ORDERS = (lambda p: (-p.area(), p.name),
+          lambda p: (-max(p.w, p.h), p.name),
+          lambda p: (-min(p.w, p.h), p.name),
+          lambda p: (not p.grain, -p.area(), p.name))
+
+
 def layout(parts, sheet_w, sheet_l):
-    """Place every part on as few sheets as it takes. Returns (placements, problems)."""
+    """Try a few part orders and keep the one that uses the fewest sheets
+    (then the least length on the last sheet)."""
+    best = None
+    for order in ORDERS:
+        pl, n, prob = _layout(parts, sheet_w, sheet_l, order)
+        last = max((q.rect()[3] for q in pl if q.sheet == n - 1), default=0)
+        score = (len(prob), n, last)
+        if best is None or score < best[0]:
+            best = (score, pl, n, prob)
+    return best[1], best[2], best[3]
+
+
+def _layout(parts, sheet_w, sheet_l, order):
+    """Place every part on as few sheets as it takes. Returns (placements, sheets, problems)."""
     problems = []
-    todo = sorted(parts, key=lambda p: (-p.area(), p.name))
+    todo = sorted(parts, key=order)
     sheets = []          # list of lists of Placement
     placements = []
     umax, vmax = sheet_w - EDGE_MARGIN, sheet_l - EDGE_MARGIN
