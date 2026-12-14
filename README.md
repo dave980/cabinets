@@ -84,6 +84,16 @@ Builds a **blind corner** cabinet, base or upper. The cabinet runs into the corn
 - Fit a 2"-3" filler on the cabinet that meets the blind panel so the door and pulls clear it.
 - It uses `BaseCabinetBuilder` / `UpperCabinetBuilder` for the building, so keep it in the repo next to them. Construction, holes and the hardware list match those cabinets.
 
+## ToolChestBuilder
+
+A base cabinet laid out like a mechanic's tool chest: all drawers, shallow on top and deep at the bottom, on the same kick plate as the other base cabinets, with a top to work on. It uses BaseCabinetBuilder for the building.
+
+- Asks: width, slide type, drawer openings (prefilled, scaled to fill the drawer zone), top, height, depth, back, then the plywood thicknesses and the drawer bottom thickness (1/2" by default so a drawer of sockets doesn't sag).
+- **Standard slides** (the same 100 lb, 1/2"-per-side slides): 7 drawers, openings 3, 3, 3, 4, 4, 5, 6 1/2".
+- **Heavy-duty 200 lb slides** (3/4" per side, 53 mm tall, e.g. Lee Valley 02K3220, Knape & Vogt 8820): 6 drawers, openings 3 1/2, 3 1/2, 4, 4, 5 1/2, 8".
+- Drawer boxes sit 1/2" below and above each opening (the other cabinets leave 1" above).
+- BaseCabinetBuilder takes the same settings at the top of the file: `SLIDES`, `BOX_TOP_CLEAR`, `BOX_BOTTOM_CLEAR`, `BOTTOM_PLY`.
+
 ## SinkCabinetBuilder
 
 Builds a sink base: a fixed false front across the top, doors below, and no shelf. By default it also has no top (the countertop and sink go on top) and no back (open for the plumbing). The rear mount rails still hold it square and fasten it to the wall.
@@ -130,6 +140,14 @@ To match BaseCabinetBuilder: drawer front width = `BaseWidth`, height = `Section
 
 The plan and the decisions behind it are in [`docs/cnc-plan.md`](docs/cnc-plan.md).
 
+### Plywood thicknesses
+
+Each script asks for three: the carcass, doors and fronts (3/4 or 5/8); drawer boxes and shelves (default 5/8); and the back and drawer bottoms (default 1/4, plywood or hardboard). Type the carcass thickness for all three to cut everything from one sheet type.
+
+- A back under 1/2" sits in a rabbet in each side, half the plywood deep, and covers the back edges of the bottom (base) or the top and bottom (upper). Staple and glue it into the rabbets, the bottom and the rear rails. A back 1/2" or thicker is screwed with confirmats.
+- Drawer bottoms float in a groove; the box corners are glued and stapled. Slide pilot holes go right through the box sides, so the sides need no flip run.
+- The exporter puts each thickness on its own sheets. Mixing thicknesses only saves money when each thickness fills its sheets, so it pays on a batch of cabinets, not on one or two: see `docs/cnc-plan.md`.
+
 ### Joinery
 
 - The base bottom sits in a dado in each side, and the upper top and bottom sit in rabbets at the ends of the sides. Depth is a third of the plywood (`DadoDepth`), with 0.2 mm extra width (`DadoFit`). Set `DADO = False` at the top of a script to leave them out.
@@ -137,12 +155,12 @@ The plan and the decisions behind it are in [`docs/cnc-plan.md`](docs/cnc-plan.m
 
 ### Export for CNC (toolbar button)
 
-Lays the panels of the open cabinet design out on plywood sheets and writes, into `Documents/Cabinet CNC/<design> <time>/`:
+Lays the panels of the open cabinet design out on plywood sheets and writes, into `Documents/Cabinet CNC/<design> <time>/`. With more than one cabinet design open, it asks whether to put them all on the same sheets (folder `Batch of <n> <time>`; part names start with a letter per cabinet, listed in the summary).
 
 - `sheet_<thickness>_<n>.dxf`: one per sheet, VCarve datum top-right, mm. One layer per operation: `PROFILE_THRU`, `HOLE_D<dia>_THRU`, `HOLE_D<dia>_Z<depth>`, `POCKET_Z<depth>` (dados, rabbets, grooves), `CSK90_D<dia>_Z<depth>`. Reference layers (`SHEET_EDGE`, `TILE_SEAM`, `KEEP_CLEAR`, `INSERT_R`, `LABEL`) are not for cutting.
 - `flip_<part>.dxf`: the second run for each part with work on the face-down side (mostly confirmat countersinks). The part is turned over on its long edge and set against the fence and the end stop.
 - `cutlist.csv` and `summary.txt`: where every part went, sheets to buy, flip runs, and edge holes to drill by hand at assembly.
 
-It asks whether the tool changer stays on the bed (sheet ripped to about 1150 mm, M6 allowed) or comes off (full 1219 mm sheet, one file per bit). The layout keeps 19.1 mm between parts, keeps every hole, pocket and corner 10 mm clear of the tile seams at Y -813 and -1626, keeps hole H clear, keeps cuts away from insert R, and keeps grain-direction parts (sides, doors, fronts, backs) long way along the sheet. Rules and numbers come from `docs/machine-reference.md` and `docs/bit-catalogue.md` in dave980/cnc-control-files.
+It asks whether the tool changer stays on the bed (sheet ripped to about 1150 mm, M6 allowed) or comes off (full 1219 mm sheet, one file per bit). The layout keeps 19.1 mm between parts, keeps every hole, pocket and corner 10 mm clear of the tile seams at Y -813 and -1626 (a long straight dado or rabbet may cross a seam, like a plain edge, as long as its ends are clear), keeps hole H clear, keeps cuts away from insert R, and keeps grain-direction parts (sides, doors, fronts, backs) long way along the sheet. Rules and numbers come from `docs/machine-reference.md` and `docs/bit-catalogue.md` in dave980/cnc-control-files.
 
 Edge holes (confirmat pilots into panel edges) can't be drilled on a flatbed: clamp the joint and drill through the face hole with the 7 x 50 step drill.

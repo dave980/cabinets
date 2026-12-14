@@ -82,8 +82,8 @@ Bits and tool numbers come from `docs/bit-catalogue.md` in dave980/cnc-control-f
 | T2 | SpeTool W04018 1/8" downcut | 5 mm shelf pin and hinge plate holes (helix), 1/8" slide pilots (plunge) |
 | T3 | Sharpro 1/16" downcut | not needed for cabinets |
 | T4 | SpeTool W02003 1/4" compression | Part profiles (through cuts, clean on both faces) |
-| T5 | SpeTool W06002 90 deg V, 1/2" | Countersinks: a 5 mm plunge cuts the 10 mm confirmat countersink (on order; until then the 60 deg W06006 stands in only for test cuts) |
-| T6 | W01014 (unused for cabinets) | - |
+| T5 | Freud 20-104 90 deg V, 1/2" (arriving 2026-12-16) | Countersinks: a 5 mm plunge cuts the 10 mm confirmat countersink |
+| T6 | Workkyma 90 deg V, 1/4" | Chamfers. Too small to plunge a 10 mm countersink |
 
 No 5 mm drill is needed: the 1/8" bit helix-mills the 5 mm holes. Hole sizes need the same undersize allowance as MDF, measured in the plywood.
 
@@ -102,3 +102,20 @@ No 5 mm drill is needed: the 1/8" bit helix-mills the 5 mm holes. Hole sizes nee
 7. **Joinery:** confirmat 7 x 50 mm for both 5/8" and 3/4" plywood, plus a dado for the base bottom and rabbets for the upper top and bottom.
 
 The exporter (`CabinetExport`, "Export for CNC" on the toolbar) is built: see the README. Still to do before cutting: VCarve toolpath templates for each layer, measuring the ATC magazine's inner edge for the rip width, and a dry run with `$C` and `check_gcode.py`.
+
+## Cost savings (2026-12-14)
+
+Tested by exporting the same cabinets with different thicknesses (full-width 1219 x 2440 sheets):
+
+| Cabinets | All 3/4" | 1/4" back and drawer bottoms | 1/4" back and bottoms, 5/8" boxes and shelves |
+|---|---|---|---|
+| 24" base (6", door) + 30 x 30 upper | 3 sheets 3/4" | - | 2 sheets 3/4" + 1 of 5/8" + 1 of 1/4" (4 sheets) |
+| 8 cabinets: bases 24, 18 (4 drawers), 30 (doors), 36; uppers 30, 24, 36, 15 | 11 sheets 3/4" | 9 sheets 3/4" + 3 of 1/4" | not run |
+
+Prices seen 2026-12-14: 3/4" birch 4x8 $80 to $90 (RONA, Kent), 1/4" birch 4x8 $54.59 (RONA), 1/4" hardboard 4x4 $22.69 (RONA). Blum 71B3552 BLUMOTION hinges $31.49 a pair (RONA); generic Richelieu soft-close hinges $77.59 for 10 (RONA).
+
+- Thinner backs and bottoms save about the same in plywood as the 1/4" stock costs: on the 8-cabinet run, $880 to $990 all 3/4" against about $885 with 1/4" birch, or about $855 with hardboard. They do save 2 heavy sheets, 12 to 18 confirmats per cabinet, weight, and cutting time.
+- 5/8" boxes and shelves add a sheet type; on a small job it costs a whole extra sheet. Use it only on a big batch, or type 3/4 for the boxes.
+- Export cabinets together: partial last sheets are where most plywood is wasted.
+- The biggest single saving is hinges: generic soft-close at about $7.75 each against about $15.75 for Blum, so about $8 a hinge, $32 on a two-door cabinet.
+
