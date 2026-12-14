@@ -46,7 +46,9 @@ DOOR_SPLIT_WIDTH = 21          # wider than this (inches) gets two doors
 HINGE_SIDE = 'left'            # hinge side for a single door, looking at the front
 BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
 BLIND_DOOR_WIDTH = 15          # blind corner: width of the one door, on the open side (inches)
-PLY = '3/4'                    # plywood thickness: 3/4, 5/8, or measured (0.71, 18 mm)
+PLY = '3/4'                    # carcass and doors: 3/4, 5/8, or measured (0.71, 18 mm)
+BOX_PLY = '5/8'                # shelves
+THIN_PLY = '1/4'               # back panel (1/4 ply or hardboard)
 DADO = True                    # sit the top and bottom in rabbets at the ends of each side
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
@@ -306,7 +308,7 @@ def hardware_list(title, rows):
 
 
 def ask(ui):
-    global WIDTH, HEIGHT, HINGE_SIDE, PLY
+    global WIDTH, HEIGHT, HINGE_SIDE, PLY, BOX_PLY, THIN_PLY
     title = 'Upper Cabinet Builder'
     v, cancelled = ui.inputBox(f'Cabinet width in inches.\nDoors: one up to {DOOR_SPLIT_WIDTH}", two above that.',
                                title, fmt(WIDTH))
@@ -332,10 +334,13 @@ def ask(ui):
     if cancelled:
         return False
     HEIGHT = float(v)
-    ply = ask_ply(ui, title, PLY)
-    if ply is None:
-        return False
-    PLY = ply
+    plies = []
+    for d, prompt in ((PLY, PLY_PROMPT), (BOX_PLY, SHELF_PROMPT), (THIN_PLY, THIN_PROMPT)):
+        v = ask_ply(ui, title, d, prompt)
+        if v is None:
+            return False
+        plies.append(v)
+    PLY, BOX_PLY, THIN_PLY = plies
     return True
 
 
@@ -352,23 +357,31 @@ def ply_inches(text):
             v = float(t)
     except (ValueError, ZeroDivisionError):
         return None
-    return v if 0.2 < v < 1.5 else None
+    return v if 0.2 <= v < 1.5 else None
 
 
-PLY_PROMPT = ('Plywood thickness?\n\n'
+PLY_PROMPT = ('Plywood thickness for the carcass and doors?\n\n'
               '3/4 or 5/8 for nominal sheets, or type the measured thickness, e.g. 0.71 or 18 mm.\n'
               'Nominal plywood is usually a little thinner than its name, so measure once you have it.')
 
 
-def ask_ply(ui, title, default):
-    """Ask for the plywood thickness. Returns the text typed, or None if cancelled."""
+SHELF_PROMPT = ('Thickness for the shelves?\n\n'
+                '5/8 saves plywood; type the same as the carcass to use one sheet type.')
+THIN_PROMPT = ('Thickness for the back panel?\n\n'
+               '1/4 plywood or hardboard (6 mm, or the measured thickness). It sits in a rabbet in each '
+               'side and is stapled to the sides, top, bottom and hanging rails.\n'
+               'A back 1/2" or thicker is screwed with confirmats instead.')
+
+
+def ask_ply(ui, title, default, prompt=PLY_PROMPT):
+    """Ask for a plywood thickness. Returns the text typed, or None if cancelled."""
     while True:
-        v, cancelled = ui.inputBox(PLY_PROMPT, title, default)
+        v, cancelled = ui.inputBox(prompt, title, default)
         if cancelled:
             return None
         if ply_inches(v) is not None:
             return v.strip()
-        ui.messageBox(f'"{v}" is not a thickness I can read. Try 3/4, 5/8, 0.71 or 18 mm.', title)
+        ui.messageBox(f'"{v}" is not a thickness I can read. Try 3/4, 5/8, 1/4, 0.71 or 18 mm.', title)
 
 
 def run(_context: str):
@@ -390,8 +403,11 @@ def run(_context: str):
     P('CabinetWidth', f'{fmt(WIDTH)} in', comment='Side to side, outside of carcass')
     P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Top to bottom (standard 30, 36 or 42)')
     P('CabinetDepth', f'{fmt(DEPTH)} in', comment='Front of carcass to wall (standard 12")')
-    P('PlyThick', f'{ply_inches(PLY):.4f} in', comment='Sides, top, bottom, rails, doors, shelves')
-    P('PlyThin', f'{ply_inches(PLY):.4f} in', comment='Back panel')
+    P('PlyThick', f'{ply_inches(PLY):.4f} in', comment='Sides, top, bottom, rails, doors')
+    P('ShelfThick', f'{ply_inches(BOX_PLY):.4f} in', comment='Shelves')
+    P('PlyThin', f'{ply_inches(THIN_PLY):.4f} in', comment='Back panel')
+    P('BackRabbet', 'PlyThick / 2', comment='Thin back: rabbet depth into each side (back is stapled into it)')
+    P('BackFit', '0.3 mm', comment='Extra rabbet width so the back drops in')
     P('HangRailWidth', '3.5 in', comment='Top and bottom hanging rails')
     P('DoorGap', '0.125 in', comment='Gap between doors, and split top/bottom')
     if BLIND:
@@ -465,7 +481,14 @@ def run(_context: str):
                   'PanelDepth + DadoRunout + 1 in', z0, zl)
     top = b.part(root, 'Top', dx0, dw, '0 in', 'PanelDepth', f'{H} - {T}', T)
     bottom = b.part(root, 'Bottom', dx0, dw, '0 in', 'PanelDepth', '0 in', T)
-    back = b.part(root, 'Back', ix0, iw, 'PanelDepth', Th, '0 in', H)
+    thin_back = b.ev('PlyThin') < 0.5 * inch
+    if thin_back:   # in a rabbet in each side, full height, covering the back edges of the top and bottom
+        for side, sb, x0 in ((left, left_b, f'{T} - BackRabbet'), (right, right_b, f'{W} - {T} - 1 mm')):
+            b.cut(side, sb, 'Back rabbet', x0, 'BackRabbet + 1 mm', f'PanelDepth - BackFit',
+                  f'{Th} + BackFit + 1 in', '-1 in', f'{H} + 2 in')
+        back = b.part(root, 'Back', f'{T} - BackRabbet', f'{W} - 2 * ( {T} - BackRabbet )', 'PanelDepth', Th, '0 in', H)
+    else:
+        back = b.part(root, 'Back', ix0, iw, 'PanelDepth', Th, '0 in', H)
     trail = b.part(root, 'Top Hanging Rail', ix0, iw, 'RailFront', T, f'{H} - {T} - {RW}', RW)
     brail = b.part(root, 'Bottom Hanging Rail', ix0, iw, 'RailFront', T, T, RW)
     b.group(start, 'Carcass')
@@ -561,18 +584,19 @@ def run(_context: str):
             row = min(max(row, 0), rows - 1)
             b.part(scomp, f'Shelf {j}', f'{T} + ShelfClear', f'{W} - 2 * ( {T} + ShelfClear )',
                    'ShelfFrontSetback', 'RailFront - ShelfRearClear - ShelfFrontSetback',
-                   f'{zs[row]} + ShelfPinDia / 2', T)
+                   f'{zs[row]} + ShelfPinDia / 2', 'ShelfThick')
         shelf_note = f'{nshelves} {"shelf" if nshelves == 1 else "shelves"} on {rows} rows of pin holes'
         b.group(start, 'Shelves')
 
     app.activeViewport.fit()
-    msg = (f'Built a {fmt(WIDTH)}" x {fmt(HEIGHT)}" upper cabinet, {b.ev(D) / inch:.3g}" deep, '
-           f'{PLY} plywood ({ply_inches(PLY):.3f}").\n'
+    msg = (f'Built a {fmt(WIDTH)}" x {fmt(HEIGHT)}" upper cabinet, {b.ev(D) / inch:.3g}" deep.\n'
+           f'Plywood: carcass {PLY} ({ply_inches(PLY):.3f}"), shelves {BOX_PLY} ({ply_inches(BOX_PLY):.3f}"), '
+           f'back {THIN_PLY} ({ply_inches(THIN_PLY):.3f}").\n'
            f'{len(leaves)} door{"s" if len(leaves) > 1 else ""}'
            + (f' hinged on the {leaves[0][3]}' if len(leaves) == 1 else '')
            + f', {len(hz)} hinges per door, {shelf_note}.\n'
            f'{screws} confirmat screw holes'
-           + ('' if back_ok else ' (back is too thin for confirmats - fasten it with screws or nails)'))
+           + ('' if back_ok else ' (thin back: stapled into the side rabbets, top, bottom and rails)'))
 
     # ---------- hardware list ----------
     n_leaves = len(leaves)
@@ -593,7 +617,9 @@ def run(_context: str):
         (2 * studs, '#10 x 3" cabinet screws', f'through the two hanging rails into the wall studs ({studs} per rail, estimate)', 'wall_screw'),
     ]
     if not back_ok:
-        hw.append((math.ceil(2 * (WIDTH + HEIGHT) / 6), '#6 x 1" screws or 1" brad nails', 'back panel, about 6" apart', 'back_fastener'))
+        hw.append((math.ceil((2 * HEIGHT + 4 * WIDTH) / 4), 'Staples, 1" long (air stapler) and glue',
+                   'back panel: into the side rabbets, top and bottom edges and both hanging rails, about 4" apart',
+                   'back_staple'))
     title = f'{"Blind corner upper" if BLIND else "Upper cabinet"} {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d'
     hw_text, hw_path = hardware_list(title, hw)
     msg += '\n\nHARDWARE\n' + hw_text + (f'\n\nSaved to:\n{hw_path}' if hw_path else '')

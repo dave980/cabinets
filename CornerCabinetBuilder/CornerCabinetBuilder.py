@@ -40,7 +40,9 @@ TOP = True             # base only
 HEIGHT = None
 DEPTH = None
 BACK = True            # base only
-PLY = '3/4'            # plywood thickness: 3/4, 5/8, or measured
+PLY = '3/4'            # carcass and doors: 3/4, 5/8, or measured
+BOX_PLY = '5/8'        # drawer boxes and shelves
+THIN_PLY = '1/4'       # back panel
 
 STD = {'base': {'width': 36, 'door': 18, 'depth': 24},
        'upper': {'width': 30, 'door': 15, 'depth': 12, 'height': 30}}
@@ -95,7 +97,7 @@ class Asker:
 
 
 def ask(ui):
-    global KIND, BLIND, WIDTH, DOOR_WIDTH, TOP, HEIGHT, DEPTH, BACK, PLY
+    global BOX_PLY, THIN_PLY, KIND, BLIND, WIDTH, DOOR_WIDTH, TOP, HEIGHT, DEPTH, BACK, PLY
     a = Asker(ui)
     kind = a.text('Base or upper corner cabinet?  (base / upper)', KIND, ('base', 'upper'))
     if kind is None:
@@ -135,10 +137,11 @@ def ask(ui):
         d = a.number('Depth in inches. Standard 12".', std['depth'])
         if d is None:
             return False
-    ply = load('BaseCabinetBuilder').ask_ply(ui, TITLE, PLY)
+    ply = load('BaseCabinetBuilder').ask_plies(ui, TITLE, (PLY, BOX_PLY, THIN_PLY))
     if ply is None:
         return False
-    KIND, BLIND, WIDTH, DOOR_WIDTH, HEIGHT, DEPTH, PLY = kind, blind, w, dw, h, d, ply
+    KIND, BLIND, WIDTH, DOOR_WIDTH, HEIGHT, DEPTH = kind, blind, w, dw, h, d
+    PLY, BOX_PLY, THIN_PLY = ply
     return True
 
 
@@ -159,7 +162,7 @@ def run(_context: str):
     m.DEPTH = DEPTH or std['depth']
     m.BLIND = BLIND
     m.BLIND_DOOR_WIDTH = DOOR_WIDTH or std['door']
-    m.PLY = PLY
+    m.PLY, m.BOX_PLY, m.THIN_PLY = PLY, BOX_PLY, THIN_PLY
     msg = m.run('')
     hinge = 'right' if BLIND == 'left' else 'left'
     msg = (f'Blind corner {KIND}, {BLIND} side blind, door hinged on the {hinge} (open) side.\n'

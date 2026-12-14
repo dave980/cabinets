@@ -205,6 +205,7 @@ def read_part(body, name):
     for side, f, outer, depth in pockets:
         poly = _loop_poly(outer, fr)
         if poly:
+            poly = L.run_out(poly, w, h)
             (up if side == upside else down).append(L.Feature('pocket', depth, poly=poly))
 
     # outline: the outer loop of the bigger face at either surface
@@ -224,7 +225,7 @@ def read_part(body, name):
     return L.Part(name, thick, w, h, outline, up, down, len(pilots)), None
 
 
-def read_design(design):
+def read_design(design, prefix=''):
     parts, notes = [], []
     seen = {}
     for occ in design.rootComponent.allOccurrences:
@@ -237,7 +238,7 @@ def read_design(design):
             seen[name] = seen.get(name, 0) + 1
             if seen[name] > 1:
                 name = f'{name} {seen[name]}'
-            p, note = read_part(body, name)
+            p, note = read_part(body, f'{prefix}{name}')
             if p:
                 parts.append(p)
             if note:
@@ -251,8 +252,24 @@ def _safe(s):
     return ''.join(ch if ch.isalnum() or ch in ' ._-' else '_' for ch in s).strip()
 
 
-def export(design, mode, sheet_w, sheet_l, out_dir):
-    parts, notes = read_design(design)
+def _designs_arg(designs):
+    """[(label, design)] from one design or a list of them. With more than one,
+    labels are A, B, C ... and part names get that letter in front."""
+    if not isinstance(designs, (list, tuple)):
+        designs = [designs]
+    if len(designs) == 1:
+        return [('', designs[0])]
+    return [(chr(65 + i) if i < 26 else f'Z{i - 25}', d) for i, d in enumerate(designs)]
+
+
+def export(designs, mode, sheet_w, sheet_l, out_dir):
+    designs = _designs_arg(designs)
+    parts, notes, cabinets = [], [], []
+    for label, design in designs:
+        ps, ns = read_design(design, f'{label} ' if label else '')
+        parts += ps
+        notes += ns
+        cabinets.append(f'  {label} = {design.parentDocument.name} ({len(ps)} parts)' if label else '')
     if not parts:
         return None, 'No flat panels found in this design.'
     os.makedirs(out_dir, exist_ok=True)
@@ -270,7 +287,8 @@ def export(design, mode, sheet_w, sheet_l, out_dir):
             L.write_sheet(os.path.join(out_dir, fn), [q for q in placements if q.sheet == s], sheet_w, sheet_l)
             files.append(fn)
         total_sheets += n_sheets
-        lines.append(f'{t:.1f} mm plywood: {len(group)} parts on {n_sheets} sheet(s)')
+        used = sum(p.area() for p in group) / (n_sheets * sheet_w * sheet_l) if n_sheets else 0
+        lines.append(f'{t:.1f} mm: {len(group)} parts on {n_sheets} sheet(s), {used:.0%} of the sheet area used')
         for q in placements:
             p = q.part
             flip = ''
@@ -293,9 +311,13 @@ def export(design, mode, sheet_w, sheet_l, out_dir):
     pil = sum(r[-1] for r in rows)
     mode_txt = ('Ripped sheet, ATC on the bed: M6 tool changes allowed' if mode == 'rip'
                 else 'Full-width sheet, ATC removed: one file per bit, no M6')
-    summary = [f'Export for CNC - {design.parentDocument.name}',
-               f'{datetime.datetime.now():%Y-%m-%d %H:%M}', '',
-               f'Mode: {mode_txt}', f'Sheet: {sheet_w:.0f} x {sheet_l:.0f} mm', ''] + lines + [
+    if len(designs) > 1:
+        head = [f'Export for CNC - {len(designs)} cabinets on shared sheets'] + cabinets + \
+            ['  (part names start with the cabinet letter)']
+    else:
+        head = [f'Export for CNC - {designs[0][1].parentDocument.name}']
+    summary = head + [f'{datetime.datetime.now():%Y-%m-%d %H:%M}', '',
+                      f'Mode: {mode_txt}', f'Sheet: {sheet_w:.0f} x {sheet_l:.0f} mm', ''] + lines + [
         f'Sheets to buy: {total_sheets}',
         f'Flip runs: {sum(1 for r in rows if r[11])}',
         f'Edge holes to drill by hand at assembly: {pil} (7 x 50 step drill through the face hole)', '',
@@ -310,6 +332,25 @@ def export(design, mode, sheet_w, sheet_l, out_dir):
     return out_dir, '\n'.join(summary)
 
 
+def open_designs(app):
+    """Every open Fusion design document, the active one first."""
+    out = []
+    active = adsk.fusion.Design.cast(app.activeProduct)
+    if active:
+        out.append(active)
+    for doc in app.documents:
+        try:
+            d = adsk.fusion.Design.cast(doc.products.itemByProductType('DesignProductType'))
+        except Exception:
+            d = None
+        if d and not any(d.parentDocument == o.parentDocument for o in out):
+            out.append(d)
+    return out
+
+
+ALL_OPEN = None             # True = every open design, False = active only, None = ask if more than one
+
+
 def run(_context: str):
     app = adsk.core.Application.get()
     ui = app.userInterface
@@ -317,6 +358,22 @@ def run(_context: str):
     if not design:
         ui.messageBox('Open a cabinet design first.', TITLE)
         return
+    designs = open_designs(app)
+    batch = ALL_OPEN
+    if len(designs) > 1 and batch is None:
+        if PROMPT:
+            names = '\n'.join(f'  {d.parentDocument.name}' for d in designs)
+            r = ui.messageBox(f'{len(designs)} designs are open:\n{names}\n\nPut all of them on the same sheets?\n\n'
+                              'Yes = all open designs together (fewer sheets).\nNo = only the active design.',
+                              TITLE, adsk.core.MessageBoxButtonTypes.YesNoCancelButtonType,
+                              adsk.core.MessageBoxIconTypes.QuestionIconType)
+            if r == adsk.core.DialogResults.DialogCancel:
+                return
+            batch = r == adsk.core.DialogResults.DialogYes
+        else:
+            batch = False
+    if not batch:
+        designs = [design]
     mode, sheet_w, sheet_l = MODE, None, SHEET_LENGTH
     if PROMPT:
         r = ui.messageBox('Cut with the tool changer on the bed?\n\n'
@@ -341,9 +398,10 @@ def run(_context: str):
     if sheet_w > L.BED_U:
         ui.messageBox(f'{sheet_w:.0f} mm is wider than the bed (1220 mm).', TITLE)
         return
+    stem = _safe(design.parentDocument.name) if len(designs) == 1 else f'Batch of {len(designs)}'
     out = OUT_DIR or os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet CNC',
-                                  f'{_safe(design.parentDocument.name)} {datetime.datetime.now():%Y-%m-%d %H%M}')
-    folder, msg = export(design, mode, sheet_w, sheet_l, out)
+                                  f'{stem} {datetime.datetime.now():%Y-%m-%d %H%M}')
+    folder, msg = export(designs, mode, sheet_w, sheet_l, out)
     print(msg)
     if PROMPT:
         ui.messageBox(msg + (f'\n\nFiles in:\n{folder}' if folder else ''), TITLE)

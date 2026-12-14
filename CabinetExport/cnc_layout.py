@@ -28,6 +28,9 @@ GAP = 19.1                  # mm between parts
 EDGE_MARGIN = 12.7          # mm from the sheet edges to a part's outline
 SEAMS = (813.0, 1626.0)     # sheet v of the tile seams
 SEAM_CLEAR = 10.0           # details at least this far from a seam
+BAND_MIN = 60.0             # a straight pocket longer than this (a dado or rabbet) may cross a seam;
+                            # only its ends must clear it, like a plain straight edge
+EDGE_RUNOUT = 3.0           # pockets that run out of a part's edge are drawn this far past it
 PIN_U = 25.8                # pin (insert R) distance from the fence
 # Hole H is drilled at machine Y -1100 (sheet v 1085.5) at the end of tile 1, and
 # again one tile later (sheet v 1898.5): those spots must be waste, clear of parts.
@@ -61,6 +64,14 @@ class Feature:
             return f'CSK90_D{self.dia:.1f}_Z{self.depth:.1f}'
         return f'POCKET_Z{self.depth:.2f}'
 
+    def is_band(self):
+        """A straight-sided rectangular pocket (dado, rabbet, groove)."""
+        if self.kind != 'pocket' or len(self.poly) != 4 or any(abs(p[2]) > 1e-9 for p in self.poly):
+            return False
+        xs = sorted({round(p[0], 2) for p in self.poly})
+        ys = sorted({round(p[1], 2) for p in self.poly})
+        return len(xs) == 2 and len(ys) == 2
+
     def extent(self):
         """(xmin, ymin, xmax, ymax) in part-local mm."""
         if self.kind == 'pocket':
@@ -69,6 +80,17 @@ class Feature:
             return min(xs), min(ys), max(xs), max(ys)
         r = self.dia / 2
         return self.x - r, self.y - r, self.x + r, self.y + r
+
+
+def run_out(poly, w, h, d=EDGE_RUNOUT, tol=0.05):
+    """Push pocket vertices that lie on the part's bounding edges d mm outward,
+    so a pocket that runs out of an edge is cut cleanly through it."""
+    out = []
+    for x, y, b in poly:
+        x = x - d if abs(x) < tol else x + d if abs(x - w) < tol else x
+        y = y - d if abs(y) < tol else y + d if abs(y - h) < tol else y
+        out.append((x, y, b))
+    return out
 
 
 class Part:
@@ -124,7 +146,11 @@ def _details_v(part, rot, v0):
     for f in part.up:
         x0, y0, x1, y1 = f.extent()
         pts = [_rot(x0, y0, part.w, part.h, rot), _rot(x1, y1, part.w, part.h, rot)]
-        out.append((v0 + min(p[1] for p in pts), v0 + max(p[1] for p in pts)))
+        a, b = v0 + min(p[1] for p in pts), v0 + max(p[1] for p in pts)
+        if f.is_band() and b - a > BAND_MIN:
+            out += [(a, a), (b, b)]          # long straight dado/rabbet: only the ends count
+        else:
+            out.append((a, b))
     n = len(part.outline)
     for i, (x, y, bulge) in enumerate(part.outline):
         a = v0 + _rot(x, y, part.w, part.h, rot)[1]

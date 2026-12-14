@@ -67,7 +67,9 @@ SHELF = True                   # adjustable shelf in door sections
 BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
 BLIND_DOOR_WIDTH = 18          # blind corner: width of the one door, on the open side (inches)
 NAME = None                    # cabinet name for the hardware list title (set by the sink/corner scripts)
-PLY = '3/4'                    # plywood thickness: 3/4, 5/8, or measured (0.71, 18 mm)
+PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measured (0.71, 18 mm)
+BOX_PLY = '5/8'                # drawer boxes and shelves
+THIN_PLY = '1/4'               # back panel and drawer bottoms (1/4 ply or hardboard)
 DADO = True                    # sit the bottom in a dado in each side
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
@@ -358,7 +360,7 @@ def hardware_list(title, rows):
 
 def ask(ui):
     """Ask for everything up front. Returns False if the user cancels."""
-    global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK, HINGE_SIDE, PLY
+    global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK, HINGE_SIDE, PLY, BOX_PLY, THIN_PLY
     title = 'Base Cabinet Builder'
 
     def number(msg, default):
@@ -432,10 +434,11 @@ def ask(ui):
                   'cabinet square and fasten it to the wall.')
     if back is None:
         return False
-    ply = ask_ply(ui, title, PLY)
-    if ply is None:
+    plies = ask_plies(ui, title, (PLY, BOX_PLY, THIN_PLY))
+    if plies is None:
         return False
-    WIDTH, TOP, HEIGHT, DEPTH, BACK, HINGE_SIDE, PLY = w, top, h, d, back, hinge, ply
+    WIDTH, TOP, HEIGHT, DEPTH, BACK, HINGE_SIDE = w, top, h, d, back, hinge
+    PLY, BOX_PLY, THIN_PLY = plies
     return True
 
 
@@ -452,23 +455,42 @@ def ply_inches(text):
             v = float(t)
     except (ValueError, ZeroDivisionError):
         return None
-    return v if 0.2 < v < 1.5 else None
+    return v if 0.2 <= v < 1.5 else None
 
 
-PLY_PROMPT = ('Plywood thickness?\n\n'
+PLY_PROMPT = ('Plywood thickness for the carcass, doors and drawer fronts?\n\n'
               '3/4 or 5/8 for nominal sheets, or type the measured thickness, e.g. 0.71 or 18 mm.\n'
               'Nominal plywood is usually a little thinner than its name, so measure once you have it.')
 
 
-def ask_ply(ui, title, default):
-    """Ask for the plywood thickness. Returns the text typed, or None if cancelled."""
+BOX_PROMPT = ('Thickness for the drawer boxes and shelves?\n\n'
+              '5/8 saves plywood and weight; type the same as the carcass to use one sheet type.')
+THIN_PROMPT = ('Thickness for the back panel and drawer bottoms?\n\n'
+               '1/4 plywood or hardboard (6 mm, or the measured thickness). The back sits in a rabbet '
+               'in each side and is stapled to the sides, bottom and rails.\n'
+               'A back 1/2" or thicker is screwed with confirmats instead.')
+
+
+def ask_ply(ui, title, default, prompt=PLY_PROMPT):
+    """Ask for a plywood thickness. Returns the text typed, or None if cancelled."""
     while True:
-        v, cancelled = ui.inputBox(PLY_PROMPT, title, default)
+        v, cancelled = ui.inputBox(prompt, title, default)
         if cancelled:
             return None
         if ply_inches(v) is not None:
             return v.strip()
-        ui.messageBox(f'"{v}" is not a thickness I can read. Try 3/4, 5/8, 0.71 or 18 mm.', title)
+        ui.messageBox(f'"{v}" is not a thickness I can read. Try 3/4, 5/8, 1/4, 0.71 or 18 mm.', title)
+
+
+def ask_plies(ui, title, defaults):
+    """Carcass, box/shelf and thin thicknesses. Returns a 3-tuple of text, or None if cancelled."""
+    out = []
+    for d, prompt in zip(defaults, (PLY_PROMPT, BOX_PROMPT, THIN_PROMPT)):
+        v = ask_ply(ui, title, d, prompt)
+        if v is None:
+            return None
+        out.append(v)
+    return tuple(out)
 
 
 def run(_context: str):
@@ -497,12 +519,13 @@ def run(_context: str):
         P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top of the sides, no top panel (standard 34 1/2")')
     P('BaseKickHeight', '4 in')
     P('BaseKickDepth', '4 in')
-    P('BasePlyThick', f'{ply_inches(PLY):.4f} in', comment='Carcass, drawer boxes, doors')
+    P('BasePlyThick', f'{ply_inches(PLY):.4f} in', comment='Carcass, doors, drawer fronts')
+    P('BoxPlyThick', f'{ply_inches(BOX_PLY):.4f} in', comment='Drawer boxes and shelves')
     if TOP:
         P('BaseHeight', 'CabinetHeight - BasePlyThick', comment='Floor to underside of top (box height)')
     else:
         P('BaseHeight', 'CabinetHeight', comment='Box height (no top panel)')
-    P('BasePlyThin', f'{ply_inches(PLY):.4f} in', comment='Back panel and drawer bottoms')
+    P('BasePlyThin', f'{ply_inches(THIN_PLY):.4f} in', comment='Back panel and drawer bottoms')
     P('BackThick', 'BasePlyThin' if BACK else '0 in',
       comment='Back panel thickness' if BACK else 'No back panel: rails flush with the back edge')
     P('BaseFrontUpperRailWidth', '2 in')
@@ -517,6 +540,9 @@ def run(_context: str):
     P('DrawerSlideHeight', '1.375 in')
     P('DadoDepth', 'BasePlyThick / 3' if DADO else '0 in', comment='Dado for the bottom, into each side')
     P('DadoFit', '0.2 mm' if DADO else '0 in', comment='Extra dado width so the panel slides in')
+    P('BackRabbet', 'BasePlyThick / 2' if BACK else '0 in',
+      comment='Thin back: rabbet depth into each side (back is stapled into it)')
+    P('BackFit', '0.3 mm', comment='Extra rabbet width so the back drops in')
     P('DrawerSlideWidth', '0.5 in', comment='Clearance per side for the slide (45 mm ball-bearing slides)')
     P('DrawerSlideSetback', '0 in', comment='Slide front back from carcass front')
     P('DrawerSlideCarcassHole1', '1.9375 in')
@@ -561,7 +587,7 @@ def run(_context: str):
     P('DrawerBoxX0', 'BasePlyThick + DrawerSlideWidth')
     P('DrawerBoxWidth', 'BaseWidth - 2 * ( BasePlyThick + DrawerSlideWidth )')
     P('DrawerBoxDepth', 'BaseDepth - BackThick - BasePlyThick - DrawerRearGap - DrawerSlideSetback')
-    P('DrawerGrooveDepth', 'BasePlyThick / 2')
+    P('DrawerGrooveDepth', 'BoxPlyThick / 2')
     P('RearRailFront', 'BaseDepth - BackThick - BasePlyThick', comment='Front face of the rear mount rails')
 
     # ---------- sections (top to bottom) ----------
@@ -612,7 +638,7 @@ def run(_context: str):
             problems.append('Blind corner: the door must be at least 8" wide and leave at least 6" of blind panel')
     if b.ev('DrawerBoxDepth') < b.ev('DrawerSlideLength') and any(k == 'drawer' for k, _ in secs):
         problems.append('Cabinet is too shallow for the drawer slides')
-    if b.ev('DrawerBoxWidth') < 4 * b.ev('BasePlyThick'):
+    if b.ev('DrawerBoxWidth') < 4 * b.ev('BoxPlyThick'):
         problems.append('Cabinet is too narrow')
     if b.ev('ConfirmatLength - BasePlyThick') < 0.75 * inch:
         problems.append('Confirmat screws are too short for this panel thickness')
@@ -638,11 +664,21 @@ def run(_context: str):
               'BaseDepth + 2 in', 'BaseKickHeight', 'BasePlyThick + DadoFit')
         b.cut(right, right_b, 'Bottom dado', 'BaseWidth - BasePlyThick - 1 mm', 'DadoDepth + 1 mm', '-1 in',
               'BaseDepth + 2 in', 'BaseKickHeight', 'BasePlyThick + DadoFit')
+    thin_back = BACK and b.ev('BackThick') < 0.5 * inch
+    # a thin back sits in a rabbet in each side and covers the back edge of the bottom
+    bottom_d = 'BaseDepth - BackThick' if thin_back else 'BaseDepth'
     bottom = b.part(root, 'Bottom', 'BasePlyThick - DadoDepth', 'BaseWidth - 2 * ( BasePlyThick - DadoDepth )',
-                    '0 in', 'BaseDepth', 'BaseKickHeight', 'BasePlyThick')
+                    '0 in', bottom_d, 'BaseKickHeight', 'BasePlyThick')
     kick = b.part(root, 'Kick Plate', inner_x0, inner_w, 'BaseKickDepth', 'BasePlyThick', '0 in', 'BaseKickHeight')
     back = None
-    if BACK:
+    if thin_back:
+        for side, sb, x0 in ((left, left_b, 'BasePlyThick - BackRabbet'),
+                             (right, right_b, 'BaseWidth - BasePlyThick - 1 mm')):
+            b.cut(side, sb, 'Back rabbet', x0, 'BackRabbet + 1 mm', 'BaseDepth - BackThick - BackFit',
+                  'BackThick + BackFit + 1 in', 'BaseKickHeight', 'BaseHeight - BaseKickHeight + 1 in')
+        back = b.part(root, 'Back', 'BasePlyThick - BackRabbet', 'BaseWidth - 2 * ( BasePlyThick - BackRabbet )',
+                      'BaseDepth - BackThick', 'BackThick', 'BaseKickHeight', 'BaseHeight - BaseKickHeight')
+    elif BACK:
         back = b.part(root, 'Back', inner_x0, inner_w, 'BaseDepth - BackThick', 'BackThick',
                       'BaseKickHeight + BasePlyThick', 'BaseHeight - BaseKickHeight - BasePlyThick')
     brr = b.part(root, 'Bottom Rear Mount Rail', inner_x0, inner_w, rail_y, 'BasePlyThick',
@@ -668,7 +704,7 @@ def run(_context: str):
     mid = '( BaseKickHeight + BasePlyThick / 2 )'
     rail_mid = f'( {rail_y} + BasePlyThick / 2 )'
     side_joints = [  # (name, edge part, centres as (y, z))
-        ('Bottom', bottom, [(y, mid) for y in b.spread('0 in', 'BaseDepth')]),
+        ('Bottom', bottom, [(y, mid) for y in b.spread('0 in', bottom_d)]),
         ('Kick', kick, [('BaseKickDepth + BasePlyThick / 2', z) for z in b.spread('0 in', 'BaseKickHeight')]),
         ('Bottom rail', brr, [(rail_mid, z) for z in b.spread('BaseKickHeight + BasePlyThick',
                                                               'BaseKickHeight + BasePlyThick + BaseRearUpperMountRailWidth')]),
@@ -711,7 +747,7 @@ def run(_context: str):
     # ---------- sections ----------
     bx0, bw = 'DrawerBoxX0', 'DrawerBoxWidth'
     by0, bd = 'DrawerSlideSetback', 'DrawerBoxDepth'
-    t, gd = 'BasePlyThick', 'DrawerGrooveDepth'
+    t, gd = 'BoxPlyThick', 'DrawerGrooveDepth'
     summary = []
     two_doors = WIDTH > DOOR_SPLIT_WIDTH
     n_drawers = n_leaves = n_hinges = n_shelves = n_false = n_blind = 0   # for the hardware list
@@ -815,7 +851,7 @@ def run(_context: str):
                 b.bore(pc, pb, 'YZ', f'Shelf pins S{i} {side}', pins, 'ShelfPinDia', w0, dw)
             rest_z = f'{zs[rows // 2]} + ShelfPinDia / 2'          # shelf sits on the middle row of pins
             b.part(sc, f'S{i} Shelf', 'BasePlyThick + ShelfClear', 'BaseWidth - 2 * ( BasePlyThick + ShelfClear )',
-                   'ShelfFrontSetback', f'{rail_y} - ShelfRearClear - ShelfFrontSetback', rest_z, 'BasePlyThick')
+                   'ShelfFrontSetback', f'{rail_y} - ShelfRearClear - ShelfFrontSetback', rest_z, 'BoxPlyThick')
             shelf = f', shelf on {rows} rows of pin holes'
             n_shelves += 1
         swing = f', hinged on the {leaves[0][3]}' if len(leaves) == 1 else ', pair of doors'
@@ -827,9 +863,10 @@ def run(_context: str):
     msg = (f'Built {n} section{"s" if n > 1 else ""}. Drawer zone {b.ev("DrawerZoneHeight") / inch:.3f}"\n'
            + '\n'.join(summary)
            + f'\n{screws} confirmat screw holes'
-           + ('' if back_ok or not BACK else ' (back is too thin for confirmats - fasten it with screws or nails)')
+           + ('' if back_ok or not BACK else ' (thin back: stapled into the side rabbets, bottom and rails)')
            + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.'
-           + f'  Plywood: {PLY} ({ply_inches(PLY):.3f}").')
+           + f'\nPlywood: carcass {PLY} ({ply_inches(PLY):.3f}"), drawer boxes and shelves {BOX_PLY} '
+           f'({ply_inches(BOX_PLY):.3f}"), back and drawer bottoms {THIN_PLY} ({ply_inches(THIN_PLY):.3f}").')
 
     # ---------- hardware list ----------
     euro = abs(b.ev('HingePlateHoleDia') - 0.5) < 0.01          # 5 mm holes -> Euro screws
@@ -839,7 +876,8 @@ def run(_context: str):
         (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery', 'confirmat'),
         (n_drawers, f'Drawer slides, side mount, full extension, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
          'one pair per drawer', 'slide_pair'),
-        (n_drawers * 12, '#6 x 5/8" pan-head screws', 'drawer slides: 6 into the carcass and 6 into the box per drawer', 'slide_screw'),
+        (n_drawers * 12, '#6 x 5/8" pan-head screws', 'drawer slides: 6 into the carcass and 6 into the box per drawer'
+         + (' - into 5/8" box sides use 1/2" screws' if b.ev('BoxPlyThick') < 0.7 * inch else ''), 'slide_screw'),
         (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
          f'{n_leaves} door{"s" if n_leaves != 1 else ""}', 'hinge'),
         (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
@@ -856,8 +894,14 @@ def run(_context: str):
          else 'up through the top rails into the countertop - check the length suits your countertop', 'top_screw'),
         (2 * studs, '#10 x 3" cabinet screws', f'through the two rear rails into the wall studs ({studs} per rail, estimate)', 'wall_screw'),
     ]
-    if BACK and not back_ok:
-        rows.append((math.ceil(2 * (WIDTH + HEIGHT) / 6), '#6 x 1" screws or 1" brad nails', 'back panel, about 6" apart', 'back_fastener'))
+    if BACK and not back_ok:   # sides, bottom edge and the two rear rails, about 4" apart
+        rows.append((math.ceil((2 * HEIGHT + 3 * WIDTH) / 4), 'Staples, 1" long (air stapler) and glue',
+                     'back panel: into the side rabbets, the bottom edge and the rear rails, about 4" apart',
+                     'back_staple'))
+    if n_drawers:
+        rows.append((n_drawers * 16, 'Staples, 1-1/4" long, and glue', 'drawer box corners through the sides into the '
+                     'front and back ends, about 4 per corner (the bottom floats in its grooves, no glue)',
+                     'box_staple'))
     kind_name = NAME or ('Blind corner base' if BLIND else 'Base cabinet')
     title = f'{kind_name} {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d - {SECTIONS}'
     hw_text, hw_path = hardware_list(title, rows)

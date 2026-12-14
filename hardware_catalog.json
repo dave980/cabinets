@@ -23,7 +23,8 @@
         "item": "Blum CLIP top BLUMOTION 110 deg hinge, full overlay, soft close, screw-on",
         "code": "Blum 71B3550",
         "supplier": "Richelieu, Lee Valley, cabinetparts.com",
-        "pack": 1
+        "pack": 1,
+        "check": "Cheaper option: generic 35 mm full-overlay soft-close clip-on hinges with plates, sold in 10-packs (Richelieu APCS34100040 at RONA, Amazon). They use the same 35 mm cup, 37 mm plate setback and 32 mm plate holes; check the cup-to-door-edge distance against HingeCupInset (22.5 mm) before drilling doors. If you use them, the 175H9100 plates are not needed - they come with plates."
     },
     "hinge_plate": {
         "item": "Blum CLIP mounting plate, 0 mm, 2-piece, for Euro screws (5 mm holes)",
@@ -96,5 +97,19 @@
     "_tools": {
         "confirmat_drill": "Snappy MS-7050 7 x 50 mm confirmat step drill (only if drilling by hand - the CNC/scripts drill the holes)",
         "hinge_bit": "35 mm Forstner bit (only if drilling cups by hand)"
+    },
+    "back_staple": {
+        "item": "Staples, 1\" long, for the air stapler, plus wood glue",
+        "code": "match your stapler (crown and gauge)",
+        "supplier": "any hardware store",
+        "pack": 1000,
+        "check": "Back panel: into the side rabbets, the rear edge of the bottom and the two rear rails."
+    },
+    "box_staple": {
+        "item": "Staples, 1-1/4\" long, for the air stapler, plus wood glue",
+        "code": "match your stapler (crown and gauge)",
+        "supplier": "any hardware store",
+        "pack": 1000,
+        "check": "Drawer boxes: through the sides into the ends of the front and back. Keep staples clear of the bottom groove."
     }
 }
