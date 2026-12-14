@@ -46,6 +46,7 @@ DOOR_SPLIT_WIDTH = 21          # wider than this (inches) gets two doors
 HINGE_SIDE = 'left'            # hinge side for a single door, looking at the front
 BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
 BLIND_DOOR_WIDTH = 15          # blind corner: width of the one door, on the open side (inches)
+PLY = '3/4'                    # plywood thickness: 3/4, 5/8, or measured (0.71, 18 mm)
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
 A_CM = 127.0
@@ -300,7 +301,7 @@ def hardware_list(title, rows):
 
 
 def ask(ui):
-    global WIDTH, HEIGHT, HINGE_SIDE
+    global WIDTH, HEIGHT, HINGE_SIDE, PLY
     title = 'Upper Cabinet Builder'
     v, cancelled = ui.inputBox(f'Cabinet width in inches.\nDoors: one up to {DOOR_SPLIT_WIDTH}", two above that.',
                                title, fmt(WIDTH))
@@ -326,7 +327,43 @@ def ask(ui):
     if cancelled:
         return False
     HEIGHT = float(v)
+    ply = ask_ply(ui, title, PLY)
+    if ply is None:
+        return False
+    PLY = ply
     return True
+
+
+def ply_inches(text):
+    """Plywood thickness from what was typed: 3/4, 5/8, 0.72, 0.72 in or 18.3 mm. None if unreadable."""
+    t = str(text).strip().lower().replace('"', '').replace('in', '').strip()
+    try:
+        if t.endswith('mm'):
+            v = float(t[:-2]) / 25.4
+        elif '/' in t:
+            n, d = t.split('/')
+            v = float(n) / float(d)
+        else:
+            v = float(t)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return v if 0.2 < v < 1.5 else None
+
+
+PLY_PROMPT = ('Plywood thickness?\n\n'
+              '3/4 or 5/8 for nominal sheets, or type the measured thickness, e.g. 0.71 or 18 mm.\n'
+              'Nominal plywood is usually a little thinner than its name, so measure once you have it.')
+
+
+def ask_ply(ui, title, default):
+    """Ask for the plywood thickness. Returns the text typed, or None if cancelled."""
+    while True:
+        v, cancelled = ui.inputBox(PLY_PROMPT, title, default)
+        if cancelled:
+            return None
+        if ply_inches(v) is not None:
+            return v.strip()
+        ui.messageBox(f'"{v}" is not a thickness I can read. Try 3/4, 5/8, 0.71 or 18 mm.', title)
 
 
 def run(_context: str):
@@ -348,8 +385,8 @@ def run(_context: str):
     P('CabinetWidth', f'{fmt(WIDTH)} in', comment='Side to side, outside of carcass')
     P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Top to bottom (standard 30, 36 or 42)')
     P('CabinetDepth', f'{fmt(DEPTH)} in', comment='Front of carcass to wall (standard 12")')
-    P('PlyThick', '0.645 in', comment='Sides, top, bottom, rails, doors, shelves')
-    P('PlyThin', '0.645 in', comment='Back panel')
+    P('PlyThick', f'{ply_inches(PLY):.4f} in', comment='Sides, top, bottom, rails, doors, shelves')
+    P('PlyThin', f'{ply_inches(PLY):.4f} in', comment='Back panel')
     P('HangRailWidth', '3.5 in', comment='Top and bottom hanging rails')
     P('DoorGap', '0.125 in', comment='Gap between doors, and split top/bottom')
     if BLIND:
@@ -512,7 +549,8 @@ def run(_context: str):
         b.group(start, 'Shelves')
 
     app.activeViewport.fit()
-    msg = (f'Built a {fmt(WIDTH)}" x {fmt(HEIGHT)}" upper cabinet, {b.ev(D) / inch:.3g}" deep.\n'
+    msg = (f'Built a {fmt(WIDTH)}" x {fmt(HEIGHT)}" upper cabinet, {b.ev(D) / inch:.3g}" deep, '
+           f'{PLY} plywood ({ply_inches(PLY):.3f}").\n'
            f'{len(leaves)} door{"s" if len(leaves) > 1 else ""}'
            + (f' hinged on the {leaves[0][3]}' if len(leaves) == 1 else '')
            + f', {len(hz)} hinges per door, {shelf_note}.\n'

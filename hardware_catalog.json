@@ -7,15 +7,15 @@
         "pack": 50
     },
     "slide_pair": {
-        "item": "Drawer slides, side mount, ball bearing, full extension, 20\" / 500 mm, 100 lb (pair)",
-        "code": "Richelieu TU99072G20",
-        "supplier": "RONA, Home Depot Canada, Home Hardware",
-        "pack": 1,
-        "check": "Needs 1/2\" side clearance and its own hole positions. The scripts currently use 7/16\" and the hole pattern from your original design - match DrawerSlideWidth and the DrawerSlide...Hole parameters to the slide you buy."
+        "item": "Drawer slides, side mount, 3-fold ball bearing, full extension, soft close, 20\", 100 lb (pair)",
+        "code": "Generic 20\" soft-close 3-fold ball-bearing slides, black (Amazon, 6 pairs per pack)",
+        "supplier": "Amazon",
+        "pack": 6,
+        "check": "Standard 45 mm ball-bearing slides need 1/2\" side clearance, which the scripts now use. When they arrive, measure the gap they need and the screw hole positions on the cabinet member, and match DrawerSlideWidth and the DrawerSlide...Hole parameters."
     },
     "slide_screw": {
         "item": "#6 x 1/2\" or 5/8\" pan-head screws for drawer slides",
-        "code": "included with Richelieu slides",
+        "code": "included with the slides (check the bag)",
         "supplier": "comes with the slides",
         "pack": 0
     },

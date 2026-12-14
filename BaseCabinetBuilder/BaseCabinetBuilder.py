@@ -67,6 +67,7 @@ SHELF = True                   # adjustable shelf in door sections
 BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
 BLIND_DOOR_WIDTH = 18          # blind corner: width of the one door, on the open side (inches)
 NAME = None                    # cabinet name for the hardware list title (set by the sink/corner scripts)
+PLY = '3/4'                    # plywood thickness: 3/4, 5/8, or measured (0.71, 18 mm)
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
 A_CM = 127.0
@@ -355,7 +356,7 @@ def hardware_list(title, rows):
 
 def ask(ui):
     """Ask for everything up front. Returns False if the user cancels."""
-    global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK, HINGE_SIDE
+    global SECTIONS, WIDTH, HEIGHT, DEPTH, TOP, BACK, HINGE_SIDE, PLY
     title = 'Base Cabinet Builder'
 
     def number(msg, default):
@@ -429,8 +430,43 @@ def ask(ui):
                   'cabinet square and fasten it to the wall.')
     if back is None:
         return False
-    WIDTH, TOP, HEIGHT, DEPTH, BACK, HINGE_SIDE = w, top, h, d, back, hinge
+    ply = ask_ply(ui, title, PLY)
+    if ply is None:
+        return False
+    WIDTH, TOP, HEIGHT, DEPTH, BACK, HINGE_SIDE, PLY = w, top, h, d, back, hinge, ply
     return True
+
+
+def ply_inches(text):
+    """Plywood thickness from what was typed: 3/4, 5/8, 0.72, 0.72 in or 18.3 mm. None if unreadable."""
+    t = str(text).strip().lower().replace('"', '').replace('in', '').strip()
+    try:
+        if t.endswith('mm'):
+            v = float(t[:-2]) / 25.4
+        elif '/' in t:
+            n, d = t.split('/')
+            v = float(n) / float(d)
+        else:
+            v = float(t)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return v if 0.2 < v < 1.5 else None
+
+
+PLY_PROMPT = ('Plywood thickness?\n\n'
+              '3/4 or 5/8 for nominal sheets, or type the measured thickness, e.g. 0.71 or 18 mm.\n'
+              'Nominal plywood is usually a little thinner than its name, so measure once you have it.')
+
+
+def ask_ply(ui, title, default):
+    """Ask for the plywood thickness. Returns the text typed, or None if cancelled."""
+    while True:
+        v, cancelled = ui.inputBox(PLY_PROMPT, title, default)
+        if cancelled:
+            return None
+        if ply_inches(v) is not None:
+            return v.strip()
+        ui.messageBox(f'"{v}" is not a thickness I can read. Try 3/4, 5/8, 0.71 or 18 mm.', title)
 
 
 def run(_context: str):
@@ -459,12 +495,12 @@ def run(_context: str):
         P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top of the sides, no top panel (standard 34 1/2")')
     P('BaseKickHeight', '4 in')
     P('BaseKickDepth', '4 in')
-    P('BasePlyThick', '0.645 in', comment='Carcass, drawer boxes, doors')
+    P('BasePlyThick', f'{ply_inches(PLY):.4f} in', comment='Carcass, drawer boxes, doors')
     if TOP:
         P('BaseHeight', 'CabinetHeight - BasePlyThick', comment='Floor to underside of top (box height)')
     else:
         P('BaseHeight', 'CabinetHeight', comment='Box height (no top panel)')
-    P('BasePlyThin', '0.645 in', comment='Back panel and drawer bottoms')
+    P('BasePlyThin', f'{ply_inches(PLY):.4f} in', comment='Back panel and drawer bottoms')
     P('BackThick', 'BasePlyThin' if BACK else '0 in',
       comment='Back panel thickness' if BACK else 'No back panel: rails flush with the back edge')
     P('BaseFrontUpperRailWidth', '2 in')
@@ -477,7 +513,7 @@ def run(_context: str):
         P('BlindDoorWidth', f'{fmt(BLIND_DOOR_WIDTH)} in', comment=f'Blind corner: door on the open side ({BLIND} side is blind)')
     P('DrawerSlideLength', '19.625 in')
     P('DrawerSlideHeight', '1.375 in')
-    P('DrawerSlideWidth', '0.4375 in', comment='Clearance per side for the slide')
+    P('DrawerSlideWidth', '0.5 in', comment='Clearance per side for the slide (45 mm ball-bearing slides)')
     P('DrawerSlideSetback', '0 in', comment='Slide front back from carcass front')
     P('DrawerSlideCarcassHole1', '1.9375 in')
     P('DrawerSlideCarcassHole2', '4.5 in')
@@ -781,7 +817,8 @@ def run(_context: str):
            + '\n'.join(summary)
            + f'\n{screws} confirmat screw holes'
            + ('' if back_ok or not BACK else ' (back is too thin for confirmats - fasten it with screws or nails)')
-           + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.')
+           + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.'
+           + f'  Plywood: {PLY} ({ply_inches(PLY):.3f}").')
 
     # ---------- hardware list ----------
     euro = abs(b.ev('HingePlateHoleDia') - 0.5) < 0.01          # 5 mm holes -> Euro screws

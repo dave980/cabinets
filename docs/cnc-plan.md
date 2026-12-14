@@ -74,23 +74,29 @@ The holes then line up automatically. The scripts would keep the pilots in the F
 
 ## Tools for the ATC
 
-| Pocket | Tool | Used for |
+Bits and tool numbers come from `docs/bit-catalogue.md` in dave980/cnc-control-files (the master list). The cabinet loadout:
+
+| Pocket | Bit | Used for |
 |---|---|---|
-| T1 (existing) | 1/4" down-cut | Profiles, 7 mm confirmat holes (helix), 35 mm hinge cups (pocket), recesses |
-| T2 | **5 mm brad-point drill** (or a 5 mm / 3/16" end mill) | Shelf pin and hinge plate holes. Can't be done with the 1/4" bit. |
-| T3 | **90° V-bit** | Countersinks, if option (b) |
-| T4 | **1/8" bit** | Drawer slide pilots (1/8") |
+| T1 | SpeTool W04019 1/4" downcut | 7 mm confirmat holes (helix), 35 mm hinge cups (pocket), recesses |
+| T2 | SpeTool W04018 1/8" downcut | 5 mm shelf pin and hinge plate holes (helix), 1/8" slide pilots (plunge) |
+| T3 | Sharpro 1/16" downcut | not needed for cabinets |
+| T4 | SpeTool W02003 1/4" compression | Part profiles (through cuts, clean on both faces) |
+| T5 | SpeTool W06002 90 deg V, 1/2" | Countersinks: a 5 mm plunge cuts the 10 mm confirmat countersink (on order; until then the 60 deg W06006 stands in only for test cuts) |
+| T6 | W01014 (unused for cabinets) | - |
 
-Alternatively, size the slide pilots to 5 mm for Euro screws, as many slides accept, and drop T4.
+No 5 mm drill is needed: the 1/8" bit helix-mills the 5 mm holes. Hole sizes need the same undersize allowance as MDF, measured in the plywood.
 
-The tile files currently leave out `M6`, so the plan for tool changes needs settling before any multi-tool job is generated.
+## Decisions (2026-12-13)
 
-## Decisions needed from Dave
+1. **Tools:** as in the table above.
+2. **Countersinks:** cut on the CNC, on the flip run, with the 90 deg V-bit.
+3. **Tool changes:** `M6` goes in the file, so one file per tile with the ATC swapping bits. This needs the ATC on the bed, which a full 1219 mm sheet can't share (the magazine is at about X -1211). So the exporter offers **both** modes, chosen per job:
+   - **Ripped sheets, ATC on:** sheets ripped narrower (about 1150 mm, to be confirmed by measuring the magazine's inner edge) so the parts stay clear of the magazine; `M6` in the files.
+   - **Full sheets, ATC off:** 1219 mm sheets, ATC removed, one file per bit, bits changed by hand and Z set with the touch plate.
+   The machine reference currently says generated tile files leave `M6` out; that rule needs changing for the ripped-sheet mode.
+4. **Plywood:** not bought yet. The scripts now ask for the thickness: 3/4, 5/8, or a measured value. Nominal sheets are thinner than named, so enter the measured value before exporting for the CNC.
+5. **Drawer slides:** 20" soft-close 3-fold ball-bearing side-mount slides (Amazon, 6 pairs). The scripts now use 1/2" side clearance; measure the hole positions when they arrive.
+6. **CAM:** VCarve. Export one DXF per sheet with a layer per operation, as above.
 
-1. **ATC tools:** confirm the tool list above, or say what's in the pockets now.
-2. **Countersinks:** by hand (a) or on the CNC with a flip (b)?
-3. **Plywood:** actual thickness, and the sheet size (4×8 / 1220×2440?).
-4. **Drawer slides:** which slide will you buy? (See the hardware list "Check" note: common 20" slides need ½" clearance and have their own hole pattern.)
-5. **Output:** should the export target VCarve (DXF per sheet, as above), or should we look at Fusion's own CAM?
-
-Once these are settled, the next step is the exporter. It would be checked against this reference, and nothing would be cut until a dry run with `$C` and `check_gcode.py` passes.
+Next step: the exporter, checked against the machine reference and the bit catalogue. Nothing is cut until a dry run with `$C` and `check_gcode.py` passes.

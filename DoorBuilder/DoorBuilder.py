@@ -48,6 +48,7 @@ HEIGHTS = [4.825, 5.815, 7.795, 9.775]   # inches, one front per height
                                   # (default BaseCabinetBuilder cabinet: 5, 6, 8, 10)
 HINGE_SIDE = 'left'               # doors only: 'left' or 'right'
 SPACING = '2 in'                  # gap between fronts in the layout
+PLY = '3/4'                       # stock thickness: 3/4, 5/8, or measured (0.71, 18 mm)
 
 A = '50 in'
 A_CM = 127.0
@@ -234,8 +235,40 @@ def hardware_list(title, rows):
     return text, path
 
 
+
+def ply_inches(text):
+    """Plywood thickness from what was typed: 3/4, 5/8, 0.72, 0.72 in or 18.3 mm. None if unreadable."""
+    t = str(text).strip().lower().replace('"', '').replace('in', '').strip()
+    try:
+        if t.endswith('mm'):
+            v = float(t[:-2]) / 25.4
+        elif '/' in t:
+            n, d = t.split('/')
+            v = float(n) / float(d)
+        else:
+            v = float(t)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return v if 0.2 < v < 1.5 else None
+
+
+PLY_PROMPT = ('Plywood thickness?\n\n'
+              '3/4 or 5/8 for nominal sheets, or type the measured thickness, e.g. 0.71 or 18 mm.\n'
+              'Nominal plywood is usually a little thinner than its name, so measure once you have it.')
+
+
+def ask_ply(ui, title, default):
+    """Ask for the plywood thickness. Returns the text typed, or None if cancelled."""
+    while True:
+        v, cancelled = ui.inputBox(PLY_PROMPT, title, default)
+        if cancelled:
+            return None
+        if ply_inches(v) is not None:
+            return v.strip()
+        ui.messageBox(f'"{v}" is not a thickness I can read. Try 3/4, 5/8, 0.71 or 18 mm.', title)
+
 def ask(ui):
-    global KIND, STYLE, WIDTH, HEIGHTS, HINGE_SIDE
+    global KIND, STYLE, WIDTH, HEIGHTS, HINGE_SIDE, PLY
 
     def box(msg, default):
         v, cancelled = ui.inputBox(msg, 'Door / Drawer Front Builder', default)
@@ -250,6 +283,10 @@ def ask(ui):
                                          ', '.join(fmt(h) for h in HEIGHTS)).split(',') if x.strip()]
         if KIND == 'door':
             HINGE_SIDE = box('Hinge side, looking at the front?  (left / right)', HINGE_SIDE).lower()
+        ply = ask_ply(ui, 'Door / Drawer Front Builder', PLY)
+        if ply is None:
+            raise SystemExit
+        PLY = ply
     except SystemExit:
         return False
     return True
@@ -272,7 +309,7 @@ def run(_context: str):
     P = b.param
 
     P('FrontWidth', f'{fmt(WIDTH)} in', comment='Width of every front')
-    P('FrontThick', '0.645 in', comment='Stock thickness')
+    P('FrontThick', f'{ply_inches(PLY):.4f} in', comment='Stock thickness')
     P('wiggle', '( 1 / 64 ) * 1 in', comment='Glue room in joints')
     P('FrontSpacing', SPACING, comment='Gap between fronts in this layout')
     P('StileWidth', '2.25 in', comment='Shaker: vertical frame pieces')
