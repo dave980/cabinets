@@ -68,6 +68,7 @@ BLIND = None                   # blind corner: None, or 'left'/'right' = the sid
 BLIND_DOOR_WIDTH = 18          # blind corner: width of the one door, on the open side (inches)
 NAME = None                    # cabinet name for the hardware list title (set by the sink/corner scripts)
 PLY = '3/4'                    # plywood thickness: 3/4, 5/8, or measured (0.71, 18 mm)
+DADO = True                    # sit the bottom in a dado in each side
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
 A_CM = 127.0
@@ -263,12 +264,13 @@ class Builder:
         return [f'{s} + ConfirmatEdgeInset + ( {e} - {s} - 2 * ConfirmatEdgeInset ) * {k} / {n - 1}'
                 for k in range(n)]
 
-    def confirmat(self, face, edge, kind, name, centers, outer, adir):
+    def confirmat(self, face, edge, kind, name, centers, outer, adir, face_t='BasePlyThick'):
         """Confirmat joint: screw goes in through the outer face of `face`
         (at model coordinate `outer`) travelling in direction adir (+1 / -1)
         along the plane's normal axis, into the edge of `edge`.
-        face / edge are (component, body)."""
-        T = 'BasePlyThick'
+        face / edge are (component, body). face_t is the face panel's thickness
+        where the screw passes (less than the plywood where the joint is in a dado)."""
+        T = face_t
         fc, fb = face
         ec, eb = edge
         # clearance hole through the face panel
@@ -513,6 +515,8 @@ def run(_context: str):
         P('BlindDoorWidth', f'{fmt(BLIND_DOOR_WIDTH)} in', comment=f'Blind corner: door on the open side ({BLIND} side is blind)')
     P('DrawerSlideLength', '19.625 in')
     P('DrawerSlideHeight', '1.375 in')
+    P('DadoDepth', 'BasePlyThick / 3' if DADO else '0 in', comment='Dado for the bottom, into each side')
+    P('DadoFit', '0.2 mm' if DADO else '0 in', comment='Extra dado width so the panel slides in')
     P('DrawerSlideWidth', '0.5 in', comment='Clearance per side for the slide (45 mm ball-bearing slides)')
     P('DrawerSlideSetback', '0 in', comment='Slide front back from carcass front')
     P('DrawerSlideCarcassHole1', '1.9375 in')
@@ -629,7 +633,13 @@ def run(_context: str):
                             '0 in', 'BaseHeight')
     b.cut(right, right_b, 'Kick notch', 'BaseWidth - BasePlyThick - 1 in', 'BasePlyThick + 2 in', '-1 in',
           'BaseKickDepth + 1 in', '-1 in', 'BaseKickHeight + 1 in')
-    bottom = b.part(root, 'Bottom', inner_x0, inner_w, '0 in', 'BaseDepth', 'BaseKickHeight', 'BasePlyThick')
+    if DADO:   # bottom dado: through, front to back, in the inner face of each side
+        b.cut(left, left_b, 'Bottom dado', 'BasePlyThick - DadoDepth', 'DadoDepth + 1 mm', '-1 in',
+              'BaseDepth + 2 in', 'BaseKickHeight', 'BasePlyThick + DadoFit')
+        b.cut(right, right_b, 'Bottom dado', 'BaseWidth - BasePlyThick - 1 mm', 'DadoDepth + 1 mm', '-1 in',
+              'BaseDepth + 2 in', 'BaseKickHeight', 'BasePlyThick + DadoFit')
+    bottom = b.part(root, 'Bottom', 'BasePlyThick - DadoDepth', 'BaseWidth - 2 * ( BasePlyThick - DadoDepth )',
+                    '0 in', 'BaseDepth', 'BaseKickHeight', 'BasePlyThick')
     kick = b.part(root, 'Kick Plate', inner_x0, inner_w, 'BaseKickDepth', 'BasePlyThick', '0 in', 'BaseKickHeight')
     back = None
     if BACK:
@@ -677,8 +687,9 @@ def run(_context: str):
             'BaseHeight - BaseRearUpperMountRailWidth')]))
     screws = 0
     for nm, edge, centres in side_joints:
-        screws += b.confirmat((left, left_b), edge, 'YZ', f'L {nm}', centres, '0 in', 1)
-        screws += b.confirmat((right, right_b), edge, 'YZ', f'R {nm}', centres, 'BaseWidth', -1)
+        ft = 'BasePlyThick - DadoDepth' if nm == 'Bottom' else 'BasePlyThick'
+        screws += b.confirmat((left, left_b), edge, 'YZ', f'L {nm}', centres, '0 in', 1, ft)
+        screws += b.confirmat((right, right_b), edge, 'YZ', f'R {nm}', centres, 'BaseWidth', -1, ft)
     xs = b.spread('BasePlyThick', 'BaseWidth - BasePlyThick')
     # down through the cabinet floor into the top edge of the kick plate
     screws += b.confirmat(bottom, kick, 'XY', 'Floor to kick',

@@ -47,6 +47,7 @@ HINGE_SIDE = 'left'            # hinge side for a single door, looking at the fr
 BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
 BLIND_DOOR_WIDTH = 15          # blind corner: width of the one door, on the open side (inches)
 PLY = '3/4'                    # plywood thickness: 3/4, 5/8, or measured (0.71, 18 mm)
+DADO = True                    # sit the top and bottom in rabbets at the ends of each side
 
 A = '50 in'                    # sketch anchor offset (keeps dimensions positive)
 A_CM = 127.0
@@ -392,6 +393,9 @@ def run(_context: str):
     if BLIND:
         P('BlindDoorWidth', f'{fmt(BLIND_DOOR_WIDTH)} in', comment=f'Blind corner: door on the open side ({BLIND} side is blind)')
     P('wiggle', '( 1 / 64 ) * 1 in', comment='Glue room in joints')
+    P('DadoDepth', 'PlyThick / 3' if DADO else '0 in', comment='Rabbet for the top and bottom, into each side')
+    P('DadoFit', '0.2 mm' if DADO else '0 in', comment='Extra rabbet width so the panel slides in')
+    P('DadoRunout', '0.125 in' if DADO else '0 in', comment='Rabbet runs past the back of the top/bottom by the bit radius')
     P('ConfirmatLength', '50 mm', comment='Confirmat screw length (7 x 50)')
     P('ConfirmatShankHole', '7 mm', comment='Clearance hole through the face panel')
     P('ConfirmatPilot', '5 mm', comment='Pilot hole into the mating edge')
@@ -442,13 +446,21 @@ def run(_context: str):
     W, D, H, T, Th = 'CabinetWidth', 'CabinetDepth', 'CabinetHeight', 'PlyThick', 'PlyThin'
     RW = 'HangRailWidth'
     ix0, iw = T, f'{W} - 2 * {T}'
+    dx0, dw = f'{T} - DadoDepth', f'{W} - 2 * ( {T} - DadoDepth )'   # top and bottom, into the rabbets
 
     # ---------- carcass ----------
     start = b.tl.count
     left, left_b = b.part(root, 'Left Side', '0 in', T, '0 in', D, '0 in', H)
     right, right_b = b.part(root, 'Right Side', f'{W} - {T}', T, '0 in', D, '0 in', H)
-    top = b.part(root, 'Top', ix0, iw, '0 in', 'PanelDepth', f'{H} - {T}', T)
-    bottom = b.part(root, 'Bottom', ix0, iw, '0 in', 'PanelDepth', '0 in', T)
+    if DADO:   # rabbets at the top and bottom ends of each side, stopped at the back panel
+        for nm, z0 in (('Top rabbet', f'{H} - {T} - DadoFit'), ('Bottom rabbet', '-1 in')):
+            zl = f'{T} + DadoFit + 1 in' if z0 == '-1 in' else f'{T} + DadoFit + 1 in'
+            b.cut(left, left_b, nm, f'{T} - DadoDepth', 'DadoDepth + 1 mm', '-1 in', 'PanelDepth + DadoRunout + 1 in',
+                  z0, zl)
+            b.cut(right, right_b, nm, f'{W} - {T} - 1 mm', 'DadoDepth + 1 mm', '-1 in',
+                  'PanelDepth + DadoRunout + 1 in', z0, zl)
+    top = b.part(root, 'Top', dx0, dw, '0 in', 'PanelDepth', f'{H} - {T}', T)
+    bottom = b.part(root, 'Bottom', dx0, dw, '0 in', 'PanelDepth', '0 in', T)
     back = b.part(root, 'Back', ix0, iw, 'PanelDepth', Th, '0 in', H)
     trail = b.part(root, 'Top Hanging Rail', ix0, iw, 'RailFront', T, f'{H} - {T} - {RW}', RW)
     brail = b.part(root, 'Bottom Hanging Rail', ix0, iw, 'RailFront', T, T, RW)
@@ -469,8 +481,9 @@ def run(_context: str):
                                            for z in b.spread(f'{T} + {RW}', f'{H} - {T} - {RW}')]))
     screws = 0
     for nm, edge, centres in side_joints:
-        screws += b.confirmat((left, left_b), edge, 'YZ', f'L {nm}', centres, '0 in', 1)
-        screws += b.confirmat((right, right_b), edge, 'YZ', f'R {nm}', centres, W, -1)
+        ft = f'{T} - DadoDepth' if nm in ('Top', 'Bottom') else T
+        screws += b.confirmat((left, left_b), edge, 'YZ', f'L {nm}', centres, '0 in', 1, ft)
+        screws += b.confirmat((right, right_b), edge, 'YZ', f'R {nm}', centres, W, -1, ft)
     if back_ok:   # through the back into the rear edges of the top and bottom
         xs = b.spread(T, f'{W} - {T}')
         screws += b.confirmat(back, top, 'XZ', 'Back to top', [(x, f'{H} - {T} / 2') for x in xs], D, -1, Th)
