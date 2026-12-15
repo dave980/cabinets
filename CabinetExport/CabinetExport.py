@@ -150,7 +150,7 @@ def read_part(body, name):
                     # a pocket floor is open to its face; a face with wood over it is the wall
                     # of a groove in an edge (a shaker panel groove), not something to cut from above
                     p = f.pointOnFace.copy()
-                    off = ((t1 - level) if side == 'top' else (t0 - level)) / 2 / 10.0
+                    off = ((t1 - 0.25 - level) if side == 'top' else (t0 + 0.25 - level)) / 10.0   # just under the face
                     c = [p.x, p.y, p.z]
                     c[k] += off
                     probe = adsk.core.Point3D.create(*c)
