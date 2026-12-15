@@ -69,6 +69,7 @@ BLIND_DOOR_WIDTH = 18          # blind corner: width of the one door, on the ope
 NAME = None                    # cabinet name for the hardware list title (set by the sink/corner scripts)
 MATERIAL = 'plywood'           # carcass, doors and fronts: 'plywood', 'melamine' or 'mdf' (painted)
 LEGS = False                   # True: adjustable legs under the bottom instead of a kick plate
+FLOOR = False                  # True: no kick and no legs; the bottom sits on the floor (e.g. under a machine)
 PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measured (0.71, 18 mm)
 BOX_PLY = '5/8'                # drawer boxes and shelves
 THIN_PLY = '1/4'               # back panel and drawer bottoms (1/4 ply or hardboard)
@@ -578,7 +579,7 @@ def run(_context: str):
         P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top surface (standard counter height 36")')
     else:
         P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top of the sides, no top panel (standard 34 1/2")')
-    P('BaseKickHeight', '4 in', comment='Kick height, or with legs: floor to the underside of the bottom')
+    P('BaseKickHeight', '0 in' if FLOOR else '4 in', comment='Kick height, or with legs: floor to the underside of the bottom')
     P('BaseKickDepth', '4 in')
     P('BasePlyThick', f'{ply_inches(PLY):.4f} in', comment='Carcass, doors, drawer fronts')
     P('BoxPlyThick', f'{ply_inches(BOX_PLY):.4f} in', comment='Drawer boxes and shelves')
@@ -721,7 +722,7 @@ def run(_context: str):
     start = b.tl.count
     inner_x0, inner_w = 'BasePlyThick', 'BaseWidth - 2 * BasePlyThick'
     rail_y = 'RearRailFront'
-    if LEGS:   # sides stop at the underside of the bottom; the legs carry the box
+    if LEGS or FLOOR:   # sides stop at the underside of the bottom; legs or the floor carry the box
         left, left_b = b.part(root, 'Left Side', '0 in', 'BasePlyThick', '0 in', 'BaseDepth', 'BaseKickHeight',
                               'BaseHeight - BaseKickHeight')
         right, right_b = b.part(root, 'Right Side', 'BaseWidth - BasePlyThick', 'BasePlyThick', '0 in', 'BaseDepth',
@@ -744,7 +745,7 @@ def run(_context: str):
     bottom_d = 'BaseDepth - BackThick' if thin_back else 'BaseDepth'
     bottom = b.part(root, 'Bottom', 'BasePlyThick - DadoDepth', 'BaseWidth - 2 * ( BasePlyThick - DadoDepth )',
                     '0 in', bottom_d, 'BaseKickHeight', 'BasePlyThick')
-    kick = None if LEGS else b.part(root, 'Kick Plate', inner_x0, inner_w, 'BaseKickDepth', 'BasePlyThick', '0 in',
+    kick = None if (LEGS or FLOOR) else b.part(root, 'Kick Plate', inner_x0, inner_w, 'BaseKickDepth', 'BasePlyThick', '0 in',
                                     'BaseKickHeight')
     back = None
     if thin_back:
@@ -956,6 +957,8 @@ def run(_context: str):
               'and kick plate, and keep it off a wet floor.' if MATERIAL == 'melamine' else '')
            + ('\n' + MDF_NOTE if MATERIAL == 'mdf' else '')
            + ('\n' + legs_note(WIDTH, DEPTH) if LEGS else '')
+           + ('\nOn the floor: no kick plate and no legs; the bottom panel sits on the floor. Shim under the '
+              'sides to level it, and seal the bottom edges.' if FLOOR and not LEGS else '')
            + f'\nThicknesses: carcass {PLY} {MATERIAL} ({ply_inches(PLY):.3f}"), drawer boxes and shelves {BOX_PLY} '
            f'({ply_inches(BOX_PLY):.3f}"), back {THIN_PLY} ({ply_inches(THIN_PLY):.3f}"), '
            f'drawer bottoms {BOTTOM_PLY or THIN_PLY} ({ply_inches(BOTTOM_PLY or THIN_PLY):.3f}").')

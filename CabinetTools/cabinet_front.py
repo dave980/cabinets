@@ -95,9 +95,10 @@ FIELDS = [
      'Without a top: floor to the top of the sides (34 1/2" leaves room for a 1 1/2" countertop).'),
     ('depth', 'Depth', 'len', CABINETS, 'Front of the box to the wall.'),
     ('false_front', 'False front height', 'len', ('sink',), 'The opening above the doors. Check it clears the bowl.'),
-    ('support', 'Stands on', ['kick plate', 'legs'], ('base', 'chest', 'sink', 'blind', 'l', 'diagonal'),
+    ('support', 'Stands on', ['kick plate', 'legs', 'floor'], ('base', 'chest', 'sink', 'blind', 'l', 'diagonal'),
      'kick plate = the sides go to the floor with a recessed kick, as before.<br>'
-     'legs = 4" adjustable plastic legs under the bottom, no kick plate: the wood stays off the floor.'),
+     'legs = 4" adjustable plastic legs under the bottom, no kick plate: the wood stays off the floor.<br>'
+     'floor = no kick and no legs: the bottom sits on the floor, for a low cabinet such as under a machine.'),
     ('top', 'Top panel', 'bool', ('base', 'chest', 'sink', 'blind', 'l', 'diagonal'),
      'Off = leave it open for a separate countertop.'),
     ('back', 'Back panel', 'bool', ('base', 'chest', 'sink', 'blind'),
@@ -168,6 +169,8 @@ def problems(v):
                 raise ValueError
         except ValueError:
             out.append('Drawer openings: numbers in inches, e.g. 3, 4, 6.')
+    if v.get('support') == 'floor' and t in CORNERS:
+        out.append('Stands on "floor" is for base, tool chest and sink cabinets; corners use a kick plate or legs.')
     if t == 'fronts':
         try:
             if not numbers(v['heights']) or min(numbers(v['heights'])) <= 0:
@@ -288,6 +291,7 @@ def _build(v):
     for k, x in plies.items():
         setattr(m, k, x)
     m.LEGS = v['support'] == 'legs' and t != 'upper'
+    m.FLOOR = v['support'] == 'floor' and t != 'upper'
     return m.run('')
 
 
