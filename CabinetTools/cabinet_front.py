@@ -147,7 +147,10 @@ def problems(v):
         if t in FIELD[fid][3] and (not v[fid] or v[fid] <= 0):
             out.append(f'{FIELD[fid][1]} must be more than 0.')
     if t == 'base':
-        secs = base.parse_sections(v['sections']) if v['sections'].strip() else []
+        try:
+            secs = base.parse_sections(v['sections']) if v['sections'].strip() else []
+        except ValueError:
+            secs = []
         if not secs or any(n is not None and n <= 0 for _, n in secs):
             out.append('Sections: use numbers and "door", e.g. 6, 6, door.')
     if t == 'chest':
