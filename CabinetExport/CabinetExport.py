@@ -195,7 +195,9 @@ def read_part(body, name):
 
     n_top = sum(1 for h in holes if h[0] == 'top') + sum(1 for p in pockets if p[0] == 'top')
     n_bot = sum(1 for h in holes if h[0] == 'bottom') + sum(1 for p in pockets if p[0] == 'bottom')
-    up_top = n_top >= n_bot
+    p_top = sum(1 for p in pockets if p[0] == 'top')
+    p_bot = sum(1 for p in pockets if p[0] == 'bottom')
+    up_top = (p_top, n_top) >= (p_bot, n_bot)     # pockets up where possible: a flip run can't run them out
     upside = 'top' if up_top else 'bottom'
     fr = Frame(k, up_top, bb)
     w = dims[fr.a]
@@ -301,7 +303,9 @@ def _designs_arg(designs):
     return [(chr(65 + i) if i < 26 else f'Z{i - 25}', d) for i, d in enumerate(designs)]
 
 
-def export(designs, mode, sheet_w, sheet_l, out_dir):
+def export(designs, mode, sheet_w, sheet_l, out_dir, gcode=None):
+    """gcode: None, or a dict for cnc_gcode (heightmap True/False, hx, tabs, csk, thick {group: mm}):
+    also write finished tile files for the router, no VCarve."""
     designs = _designs_arg(designs)
     parts, notes, cabinets = [], [], []
     for label, design in designs:
@@ -314,6 +318,7 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     rows, lines, files = [], [], []
     total_sheets = 0
+    gc_results = []
     by_thick = {}          # same material, and within 0.3 mm of each other: same sheets
     for p in sorted(parts, key=lambda q: q.thick):
         mat = getattr(p, 'material', 'plywood')
@@ -326,6 +331,9 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
         for s in range(n_sheets):
             fn = f'sheet_{t:.1f}mm{tag}_{s + 1}.dxf'
             L.write_sheet(os.path.join(out_dir, fn), [q for q in placements if q.sheet == s], sheet_w, sheet_l)
+            if gcode is not None:
+                gc_results += _gcode_sheet(gcode, [q for q in placements if q.sheet == s], group, t, mat,
+                                           mode, out_dir, fn[:-4])
             files.append(fn)
         total_sheets += n_sheets
         used = sum(p.area() for p in group) / (n_sheets * sheet_w * sheet_l) if n_sheets else 0
@@ -339,6 +347,8 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
                 else:
                     flip = f'flip_{_safe(p.name)}.dxf'
                     L.write_flip(os.path.join(out_dir, flip), p, q.rot)
+                    if gcode is not None:
+                        gc_results += _gcode_flip(gcode, p, q.rot, mat, mode, out_dir, flip[:-4])
                     files.append(flip)
             w, h = q.size()
             rows.append([p.name, f'{p.thick:.1f}', f'{p.w:.1f}', f'{p.h:.1f}', q.sheet + 1, f'{t:.1f} {mat}',
@@ -374,9 +384,83 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
                      'setting the job thickness')
     if notes:
         summary += ['Needs a look:'] + [f'  - {n}' for n in notes]
+    if gcode is not None:
+        hand = [(os.path.basename(pth), pr) for pth, pr in gc_results if pr and pr[0].startswith('not written')]
+        gc_results = [r for r in gc_results if not (r[1] and r[1][0].startswith('not written'))]
+        bad = [(os.path.basename(pth), pr) for pth, pr in gc_results if pr]
+        summary += ['', f'G-code: {len(gc_results)} files written, no VCarve needed '
+                    f'({"height map depths" if gcode.get("heightmap", True) else "fixed depths"}).']
+        summary += [f'  {os.path.basename(pth)}' for pth, pr in gc_results]
+        if hand:
+            summary += ['Face-down work left for you (no G-code):'] + [f'  {n[:-3]}: {pr[0][13:]}' for n, pr in hand]
+        if bad:
+            summary += ['G-CODE PROBLEMS - do not run these until fixed:'] + [f'  {n}: {"; ".join(pr[:3])}' for n, pr in bad]
+        else:
+            summary += ['Every file passed the FluidNC rules and the travel check.',
+                        'Dry-run each file with $C before the first cut, and air-cut the first sheet.']
     with open(os.path.join(out_dir, 'summary.txt'), 'w') as f:
         f.write('\n'.join(summary) + '\n')
     return out_dir, '\n'.join(summary)
+
+
+def _gc():
+    spec = importlib.util.spec_from_file_location('cab_cnc_gcode', os.path.join(HERE, 'cnc_gcode.py'))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _gc_writer(G, gcode, thick, flat=False):
+    surf = G.Flat() if flat or not gcode.get('heightmap', True) else G.Surface(
+        gcode.get('map') or os.path.join(HERE, 'data', 'spoilboard_heightmap.csv'))
+    return G.Writer(thick, surf, hx=gcode.get('hx', -25.8))
+
+
+def _group_thick(gcode, group, t):
+    """Sheet thickness for the G-code: a measured value if given, else the parts' own."""
+    meas = (gcode.get('thick') or {}).get(round(t, 1))
+    return meas or sum(p.thick for p in group) / len(group)
+
+
+def _gcode_sheet(gcode, placements, group, t, mat, mode, out_dir, stem):
+    G = _gc()
+    thick = _group_thick(gcode, group, t)
+
+    def seam_ok(x, y):
+        return all(abs(-y - s) > 25 for s in L.SEAMS)
+    ops = G.sheet_ops(placements, thick, mat, 'up', gcode.get('tabs', 'small'), seam_ok, gcode.get('csk', True))
+    w = _gc_writer(G, gcode, thick)
+    return G.write_files(ops, out_dir, stem, thick, mat, mode, w, f'{stem} {mat}')
+
+
+class _FlipPlacement:
+    """A part turned over its long edge on the fence and end stop, as write_flip draws it."""
+
+    def __init__(self, part, rot):
+        self.part = part
+        self.pl = L.Placement(part, 0, 0.0, 0.0, rot)
+        self.w = self.pl.size()[0]
+
+    def to_sheet(self, x, y):
+        u, v = self.pl.to_sheet(x, y)
+        return self.w - u, v
+
+
+def _gcode_flip(gcode, part, rot, mat, mode, out_dir, stem):
+    G = _gc()
+    fp = _FlipPlacement(part, rot)
+    for f in part.down:          # a pocket running out on the fence or stop edge would cut into them
+        if f.kind == 'pocket':
+            pts = [fp.to_sheet(x, y) for x, y, _ in f.poly]
+            if min(u for u, v in pts) < 0.5 or min(v for u, v in pts) < 0.5:
+                return [(os.path.join(out_dir, stem + '.nc'),
+                         ['not written: a face-down pocket runs out at the fence or end stop - cut it by hand'])]
+    ops = G.sheet_ops([fp], part.thick, mat, 'down', 'none', None, gcode.get('csk', True))
+    if not ops:
+        return []
+    w = _gc_writer(G, gcode, part.thick, flat=True)
+    return G.write_files(ops, out_dir, stem, part.thick, mat, mode, w, f'{stem}', single=True,
+                         sheet_note='TOUCH OFF Z0 ON THE PART TOP - FACE DOWN SIDE UP')
 
 
 def open_designs(app):

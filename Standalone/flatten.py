@@ -194,7 +194,9 @@ def read_part(body, name):
 
     n_top = sum(1 for f in feats if f[0] == 'top') + sum(1 for p in pockets if p[0] == 'top')
     n_bot = sum(1 for f in feats if f[0] == 'bottom') + sum(1 for p in pockets if p[0] == 'bottom')
-    up_top = n_top >= n_bot
+    p_top = sum(1 for p in pockets if p[0] == 'top')
+    p_bot = sum(1 for p in pockets if p[0] == 'bottom')
+    up_top = (p_top, n_top) >= (p_bot, n_bot)     # pockets up where possible: a flip run can't run them out
     upside = 'top' if up_top else 'bottom'
     # frame: x along a, y along b, seen from the up face (as CabinetExport.Frame)
     ia, ib = (i, j) if up_top else (j, i)

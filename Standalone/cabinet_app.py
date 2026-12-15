@@ -181,7 +181,7 @@ def boxes(built):
 
 # ---------------------------------------------------------------- export
 
-def export(builts, mode='rip', sheet_w=None, sheet_l=None, out_dir=None):
+def export(builts, mode='rip', sheet_w=None, sheet_l=None, out_dir=None, gcode=None):
     """Lay the parts of one or more cabinets out on sheets. Returns (folder, summary)."""
     import datetime
     ex = exporter()
@@ -194,7 +194,7 @@ def export(builts, mode='rip', sheet_w=None, sheet_l=None, out_dir=None):
             ex._safe(builts[0].label) if len(builts) == 1 else f'Batch of {len(builts)}')
         out_dir = os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet CNC',
                                f'{stem} {datetime.datetime.now():%Y-%m-%d %H%M}')
-    return ex.export(designs, mode, sheet_w, sheet_l, out_dir)
+    return ex.export(designs, mode, sheet_w, sheet_l, out_dir, gcode)
 
 
 def _parse_args(argv):
