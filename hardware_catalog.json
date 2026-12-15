@@ -11,7 +11,7 @@
         "code": "FCOUMY 20\" soft-close slides, black, 6 pairs per pack (Amazon.ca, about $69.99 = $11.67 a pair)",
         "supplier": "Amazon.ca",
         "pack": 6,
-        "check": "Maker's spec: 45 mm tall, 12 mm thick, 500 mm long, 960 mm fully open. The scripts leave 1/2\" (12.7 mm) a side, the usual figure for these slides. Cheaper option without soft close: VEVOR 20\" full extension, 10 pairs for about $88.90 ($8.89 a pair, silver; the listing says soft-close but they are not). Measure the round screw holes on the cabinet and drawer members (front end to centre) and match the DrawerSlide...Hole parameters before cutting."
+        "check": "Maker's spec: 45 mm tall, 12 mm thick, 500 mm long, 960 mm fully open. The scripts leave 1/2\" (12.7 mm) a side, the usual figure for these slides. Cheaper option without soft close: VEVOR 20\" full extension, 10 pairs for about $88.90 ($8.89 a pair, silver; the listing says soft-close but they are not). Screw holes (standard 45 mm pattern, 500 mm): cabinet member 35, 99, 259 and 355 mm from the front; drawer member 48, 240 and 432 mm. The scripts drill 35, 259 and 355 in the carcass and 48, 240 and 432 in the drawer box. Check one slide against a drilled part before cutting a batch."
     },
     "slide_screw": {
         "item": "#6 x 1/2\" or 5/8\" pan-head screws for drawer slides",
