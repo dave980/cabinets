@@ -117,6 +117,7 @@ def read_part(body, name):
     floors = []            # (face, level, side)
     pilots = set()
     plane_faces = []
+    edge_grooves = 0
     for f in body.faces:
         g = f.geometry
         st = g.surfaceType
@@ -146,6 +147,16 @@ def read_part(body, name):
                 else:
                     ok, nn = f.evaluator.getNormalAtPoint(f.pointOnFace)
                     side = 'top' if nn.dotProduct(axis) > 0 else 'bottom'
+                    # a pocket floor is open to its face; a face with wood over it is the wall
+                    # of a groove in an edge (a shaker panel groove), not something to cut from above
+                    p = f.pointOnFace.copy()
+                    off = ((t1 - level) if side == 'top' else (t0 - level)) / 2 / 10.0
+                    c = [p.x, p.y, p.z]
+                    c[k] += off
+                    probe = adsk.core.Point3D.create(*c)
+                    if body.pointContainment(probe) == adsk.fusion.PointContainment.PointInsidePointContainment:
+                        edge_grooves += 1
+                        continue
                     floors.append((f, level, side))
 
     # holes and countersinks, by centre. A hole that comes out on a pocket floor
@@ -223,6 +234,8 @@ def read_part(body, name):
     if not outline:
         return None, f'{name}: could not read its outline, skipped'
     part = L.Part(name, thick, w, h, outline, up, down, len(pilots))
+    if edge_grooves:
+        part.notes = [f'{name}: groove in the edge for the panel - cut it on the router table or table saw']
     attr = (body.nativeObject or body).attributes.itemByName('CabinetTools', 'material')   # tags live on the component's body
     part.material = attr.value if attr else 'plywood'
     return part, None
@@ -249,6 +262,7 @@ def read_design(design, prefix=''):
             p, note = read_part(body.nativeObject or body, f'{prefix}{name}')
             if p:
                 parts.append(p)
+                notes += getattr(p, 'notes', [])
             if note:
                 notes.append(note)
     return parts, notes
