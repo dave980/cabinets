@@ -78,7 +78,15 @@ To change a part or supplier, edit `hardware_catalog.json`. The scripts read it 
 
 ## CornerCabinetBuilder
 
-Builds a **blind corner** cabinet, base or upper. The cabinet runs into the corner, and the cabinet on the other wall butts against its face and hides one end (the blind side). The open side gets one door; the blind side gets a fixed blind panel in line with the door. The shelf runs the full width, so the space behind the blind panel is still usable.
+Asks for a style first: **blind**, **L** or **diagonal**, then base or upper.
+
+**L-shaped** (`open_corner.py`): fills the corner along both walls (standard 36" x 36" x 24" base, 24" x 24" x 12" upper). One door on each face, hinged at the outer ends; open both to reach the corner. Inside: a fixed L-shaped shelf, or (base) a full-round lazy susan, sized to the biggest standard diameter that clears the door opening (24" in a 36" corner).
+
+**Diagonal** (`open_corner.py`): 45 degree front with one door, walls the same length. The door hangs on a hinge panel inside the carcass, square to the door, so the usual 0 mm plates and cup hinges work. The end of the side on the hinge side shows beside the door at an angle (no bevels needed). Inside: a fixed shelf notched round the hinge panel, or (base) a full-round lazy susan (28" in a 36" corner).
+
+Both styles: backs are full carcass thickness (they hold the corner square and are screwed to the studs), all joints are confirmat, base doors line up with the other base cabinets (kick, 2" rail under the counter), and the sizes are worked out when the script runs rather than kept as live parameters. The diagonal door, hinge panel, front rail and kick are turned 45 degrees in the model; the CNC export reads them flat. Corner bases use a lot of plywood: the bottom, top panel and counter top are each close to a 3-foot square, so a diagonal base takes about 4 sheets.
+
+**Blind corner**: builds a blind corner cabinet, base or upper. The cabinet runs into the corner, and the cabinet on the other wall butts against its face and hides one end (the blind side). The open side gets one door; the blind side gets a fixed blind panel in line with the door. The shelf runs the full width, so the space behind the blind panel is still usable.
 
 - Asks: base or upper, which side is blind, width (standard base 36"-45", upper 24"-36"), door width (base 15"-18", upper 12"-15"), then the same top/height/depth/back questions as the base or upper script.
 - Fit a 2"-3" filler on the cabinet that meets the blind panel so the door and pulls clear it.
