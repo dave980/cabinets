@@ -231,6 +231,12 @@ def read_part(body, name):
         if best is None or area > best[0]:
             best = (area, outer)
     outline = _loop_poly(best[1], fr) if best else None
+    if outline and len(outline) == 4 and all(abs(q[2]) < 1e-9 for q in outline):
+        # a plain rectangle that falls short of the part: the rest is wood below the
+        # face (a stub tenon on a shaker rail), so the part's outline is its full box
+        xs, ys = [q[0] for q in outline], [q[1] for q in outline]
+        if min(xs) > TOL or min(ys) > TOL or max(xs) < w - TOL or max(ys) < h - TOL:
+            outline = [(0.0, 0.0, 0.0), (w, 0.0, 0.0), (w, h, 0.0), (0.0, h, 0.0)]
     if not outline:
         return None, f'{name}: could not read its outline, skipped'
     part = L.Part(name, thick, w, h, outline, up, down, len(pilots))
