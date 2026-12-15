@@ -585,10 +585,11 @@ def run(_context: str):
     P('DrawerSlideSetback', '0 in', comment='Slide front back from carcass front')
     # measured on Dave's black FCOUMY 20" slides (mm from the front end of each member):
     # cabinet member 7, 35, 100, 195, 260, 440; drawer member 27, 37, 53, 220, 230, 245, 395
+    # (round holes on the drawer member: 27, 230, 395)
     P('DrawerSlideCarcassHole1', '35 mm', comment='Carcass front edge to slide screw hole')
     P('DrawerSlideCarcassHole2', '260 mm')
     P('DrawerSlideCarcassHole3', '440 mm')
-    P('DrawerSlideDrawerHole1', '37 mm', comment='Drawer box front to slide screw hole')
+    P('DrawerSlideDrawerHole1', '27 mm', comment='Drawer box front to slide screw hole')
     P('DrawerSlideDrawerHole2', '230 mm')
     P('DrawerSlideDrawerHole3', '395 mm')
     P('SlidePilotDia', '0.125 in', comment='Pilot holes for slide screws')
