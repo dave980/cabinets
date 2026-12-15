@@ -433,7 +433,7 @@ def run(_context: str):
     screw_len = math.ceil((thick + 0.3) * 4) / 4                # through the front plus ~3/8" into the pull
     what = 'drawer front' if KIND == 'drawer' else 'door'
     hw = [
-        (n, 'Knobs' if knob else f'Pulls, {fmt(round(b.ev("PullCC") * 10, 1))} mm ({frac(b.ev("PullCC") / inch)}") centres',
+        (n, 'Knobs' if knob else f'Pulls, {fmt(round(b.ev("PullCC") * 10, 1))} mm ({frac(b.ev("PullCC") / inch)}) centres',
          f'one per {what}', 'pull'),
         (n * (1 if knob else 2), f'#8-32 x {frac(screw_len)} machine screws',
          'pull screws - often included with the pulls; check the length', 'pull_screw'),
@@ -453,3 +453,4 @@ def run(_context: str):
     print(msg)
     if PROMPT:
         ui.messageBox(msg, 'Door / Drawer Front Builder')
+    return msg
