@@ -45,6 +45,7 @@ TOP = True             # work surface
 HEIGHT = 36            # floor to the top surface
 DEPTH = 24
 BACK = True
+LEGS = False           # True: adjustable legs instead of the kick plate
 MATERIAL = 'plywood'   # carcass and fronts: 'plywood' or 'melamine'
 PLY = '3/4'            # carcass and drawer fronts
 BOX_PLY = '5/8'        # drawer boxes
@@ -155,6 +156,7 @@ def run(_context: str):
     m.BOTTOM_UP = BOTTOM_UP
     m.PLY, m.BOX_PLY, m.THIN_PLY, m.BOTTOM_PLY = PLY, BOX_PLY, THIN_PLY, BOTTOM_PLY
     m.MATERIAL = MATERIAL
+    m.LEGS = LEGS
     msg = m.run('')
     msg = (f'Tool chest base: all drawers, {SLIDES} slides, '
            f'{BOTTOM_PLY}" drawer bottoms.\n\n' + (msg or ''))

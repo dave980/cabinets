@@ -105,8 +105,8 @@ class Corner:
         body = self.b.extrude(comp, sk, sg, s(z0), dz if isinstance(dz, str) else s(dz),
                               self.m.NEW).bodies.item(0)
         body.name = name
-        if carcass and self.c['material'] == 'melamine':
-            body.attributes.add('CabinetTools', 'material', 'melamine')
+        if carcass and self.c['material'] in ('melamine', 'mdf'):
+            body.attributes.add('CabinetTools', 'material', self.c['material'])
         return comp, body
 
     def turned(self, name, lx0, dlx, ly0, dly, z0, dz):
@@ -233,9 +233,12 @@ class Corner:
 
         start = b.tl.count
         # ---------- sides and backs (both styles) ----------
-        self.sideA = self.box('Side A', W1 - T, 'BasePlyThick', W2 - D, D, 0, BH)
-        self.sideB = self.box('Side B', 0, D, 0, 'BasePlyThick', 0, BH)
-        if base:
+        legs = self.legs = base and bool(c.get('legs'))
+        self.n_legs = (6 if c['style'] == 'L' else 5) if legs else 0
+        z0 = K if legs else 0                                          # with legs the sides stop at the bottom
+        self.sideA = self.box('Side A', W1 - T, 'BasePlyThick', W2 - D, D, z0, BH - z0)
+        self.sideB = self.box('Side B', 0, D, 0, 'BasePlyThick', z0, BH - z0)
+        if base and not legs:
             b.cut(*self.sideA, 'Kick notch', s(W1 - T - 1), s(T + 2), s(W2 - D - 1), s(KD + 1), s(-1), s(K + 1))
             b.cut(*self.sideB, 'Kick notch', s(D - KD), s(KD + 1), s(-1), s(T + 2), s(-1), s(K + 1))
         self.backA = self.box('Back A', T, W1 - 2 * T, W2 - T, 'BasePlyThick', zb0, BH - zb0)
@@ -270,7 +273,7 @@ class Corner:
         self.panel_joints(bottom, zm, (W2 - D, W2 - T), (T, D), (T, W1 - T), (T, W2 - T))
         self.edge_in += (W1 - D) + (W2 - D)
 
-        if base:
+        if base and not self.legs:
             kA = self.box('Kick A', D - KD - T, W1 - T - (D - KD - T), W2 - D + KD, 'BasePlyThick', 0, K)
             kB = self.box('Kick B', D - KD - T, 'BasePlyThick', T, W2 - D + KD - T, 0, K)
             self.cm(self.sideA, kA, 'YZ', 'A kick', [(W2 - D + KD + T / 2, z) for z in spread(0, K)], W1, -1)
@@ -279,6 +282,7 @@ class Corner:
                     [(x, W2 - D + KD + T / 2) for x in spread(D - KD - T, W1 - T)], K + T, -1)
             self.cm(bottom, kB, 'XY', 'Floor to kick B',
                     [(D - KD - T / 2, y) for y in spread(T, W2 - D + KD)], K + T, -1)
+        if base:
             # vertical front rails (the 2" band under the counter) and what ties the top together
             rA = self.box('Front Rail A', D, W1 - T - D, W2 - D, 'BasePlyThick', BH - FR, FR)
             rB = self.box('Front Rail B', D - T, 'BasePlyThick', T, W2 - D + T - T, BH - FR, FR)
@@ -371,11 +375,11 @@ class Corner:
             r0, r1 = (SQ2 * T + clr, hx0) if right else (hx1, Ld - SQ2 * T - clr)
             rail = self.turned('Front Rail', r0, r1 - r0, 0, 'BasePlyThick', BH - FR, FR - T)
             self.cm_turned(top, rail, 'Top to rail', [self.world(lx, T / 2) for lx in spread(r0, r1)], BH, -1)
-            # kick, set back by the kick depth
-            k0, k1 = SQ2 * T - KD, Ld - SQ2 * T + KD
-            kick = self.turned('Kick', k0, k1 - k0, KD, 'BasePlyThick', 0, K)
-            self.cm_turned(bottom, kick, 'Floor to kick', [self.world(lx, KD + T / 2) for lx in spread(k0, k1)],
-                           K + T, -1)
+            if not self.legs:   # kick, set back by the kick depth
+                k0, k1 = SQ2 * T - KD, Ld - SQ2 * T + KD
+                kick = self.turned('Kick', k0, k1 - k0, KD, 'BasePlyThick', 0, K)
+                self.cm_turned(bottom, kick, 'Floor to kick',
+                               [self.world(lx, KD + T / 2) for lx in spread(k0, k1)], K + T, -1)
             if c['top']:
                 # outline with OH past side A, side B and the front
                 f = -OH
@@ -505,6 +509,12 @@ class Corner:
         if c['material'] == 'melamine':
             lines.append('Melamine carcass and doors: band the exposed edges, seal the bottom edges, keep it off a '
                          'wet floor.')
+        if c['material'] == 'mdf':
+            lines.append(m.MDF_NOTE)
+        if base and c.get('legs'):
+            lines.append(f'Legs: {self.n_legs} adjustable legs under the bottom, no kick. Put one about 3" in from '
+                         'each outside corner of the bottom and the rest near the inside corner and the front '
+                         'corners. Set them to 4" and level the cabinet.')
         lines += [f'Note: {n}' for n in self.notes]
         msg = '\n'.join(lines)
 
@@ -525,6 +535,9 @@ class Corner:
         if susan and base and c['inside'] == 'susan':
             rows.append((1, f'Full-round lazy susan, {susan}" diameter, 2 shelves, adjustable pole',
                          'pole into the marks in the bottom and top panel', 'lazy_susan'))
+        if self.n_legs:
+            rows.append((self.n_legs, 'Adjustable cabinet legs, set to 4" (95-137 mm)', 'under the bottom panel', 'leg'))
+            rows.append((self.n_legs * 4, '#8 x 5/8" pan-head screws', 'legs to the bottom, 4 each', 'leg_screw'))
         if c['material'] == 'melamine':
             rows.append((math.ceil(self.edge_in * 1.1 / 12), 'Iron-on melamine edge banding, 13/16", feet',
                          'every edge of the doors and the front edges of the carcass', 'edge_band'))

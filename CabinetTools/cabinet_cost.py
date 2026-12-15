@@ -72,6 +72,30 @@ def sheet_goods(design, cat):
     return out
 
 
+def paint(design, cat):
+    """[(item, gallons, share cost, alone cost, buy text)] for the MDF parts, or []."""
+    spec = cat.get('_paint') or {}
+    ex = _export()
+    parts, _ = ex.read_design(design)
+    mm2 = sum(p.area() for p in parts if getattr(p, 'material', '') == 'mdf')
+    if not mm2 or not spec:
+        return []
+    sqft = mm2 * 2 * 1.10 / 92903.04          # both faces, plus 10% for the edges
+    out = []
+    for key in ('primer', 'paint'):
+        c = spec.get(key)
+        if not c:
+            continue
+        gal = sqft * c.get('coats', 1) / c.get('coverage_sqft', 350)
+        quarts = math.ceil(gal * 4)
+        alone = min(math.ceil(gal) * c['gallon'], (quarts // 4) * c['gallon'] + (quarts % 4) * c['quart'])
+        n_g, n_q = (quarts // 4, quarts % 4) if alone < math.ceil(gal) * c['gallon'] else (math.ceil(gal), 0)
+        buy = ' + '.join(t for t in (f'{n_g} gallon{"s" if n_g != 1 else ""}' if n_g else '',
+                                     f'{n_q} quart{"s" if n_q != 1 else ""}' if n_q else '') if t)
+        out.append((c['item'], gal, gal * c['gallon'], alone, buy, sqft))
+    return out
+
+
 def hardware(csv_path, cat):
     """[(qty, item, pack, pack price, share cost, packs, alone cost, note)] from the builder's CSV."""
     out = []
@@ -108,7 +132,8 @@ def report(design, csv_path, job=''):
     hst = cat.get('_hst', 0.13)
     sg = sheet_goods(design, cat)
     hw = hardware(csv_path, cat)
-    sg_share, sg_alone = sum(r[5] for r in sg), sum(r[6] for r in sg)
+    pt = paint(design, cat)
+    sg_share, sg_alone = sum(r[5] for r in sg) + sum(r[2] for r in pt), sum(r[6] for r in sg) + sum(r[3] for r in pt)
     hw_share, hw_alone = sum(r[4] for r in hw), sum(r[6] for r in hw)
     total, alone = sg_share + hw_share, sg_alone + hw_alone
     lines = ['COST ESTIMATE (CAD before tax; prices in hardware_catalog.json)']
@@ -117,6 +142,8 @@ def report(design, csv_path, job=''):
                      + (f' at {money(price)} = {money(c_share)}' if price else '')
                      + f'  (nests on {whole} whole sheet{"s" if whole != 1 else ""} alone)'
                      + (f'  - {note}' if note else ''))
+    for item, gal, c_share, c_alone, buy, sqft in pt:
+        lines.append(f'  {item}: {gal:.2f} gal for {sqft:.0f} sq ft = {money(c_share)}  (buy {buy}: {money(c_alone)})')
     lines.append(f'  Hardware: {money(hw_share)}')
     missing = [r[1] for r in hw if r[7] == 'no price']
     if missing:
@@ -136,6 +163,9 @@ def report(design, csv_path, job=''):
                 for label, n, share, whole, price, c_share, c_alone, note in sg:
                     w.writerow([f'Sheet {label} ({n} part{"s" if n != 1 else ""})', f'{share:.2f}', 'sheet', price or '',
                                 f'{c_share:.2f}', whole, f'{c_alone:.2f}', note])
+                for item, gal, c_share, c_alone, buy, sqft in pt:
+                    w.writerow([item, f'{gal:.2f}', 'gallon', '', f'{c_share:.2f}', buy, f'{c_alone:.2f}',
+                                f'{sqft:.0f} sq ft'])
                 for qty, item, pack, price, c_share, packs, c_alone, note in hw:
                     w.writerow([item, f'{qty:g}', f'pack of {pack}' if pack > 1 else 'each',
                                 '' if price is None else price, f'{c_share:.2f}', packs, f'{c_alone:.2f}', note])

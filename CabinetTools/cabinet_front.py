@@ -63,7 +63,7 @@ DEFAULTS = dict(
     job='', type='base', corner_kind='base', sections='5, 6, 8, 10', slides='standard',
     openings=CHEST_LAYOUT['standard'], heights='4.825, 5.815, 7.795, 9.775', front_kind='drawer',
     front_style='shaker', hinge='left', blind_side='left', inside='shelves', top=True, back=True,
-    shelf=True, material='plywood', ply='3/4', box_ply='5/8', thin_ply='1/4', bottom_ply='1/2',
+    shelf=True, support='kick plate', material='plywood', ply='3/4', box_ply='5/8', thin_ply='1/4', bottom_ply='1/2',
     width=24, height=36, depth=24, false_front=6, door_width=18, wall1=36, wall2=36,
 )
 
@@ -95,6 +95,9 @@ FIELDS = [
      'Without a top: floor to the top of the sides (34 1/2" leaves room for a 1 1/2" countertop).'),
     ('depth', 'Depth', 'len', CABINETS, 'Front of the box to the wall.'),
     ('false_front', 'False front height', 'len', ('sink',), 'The opening above the doors. Check it clears the bowl.'),
+    ('support', 'Stands on', ['kick plate', 'legs'], ('base', 'chest', 'sink', 'blind', 'l', 'diagonal'),
+     'kick plate = the sides go to the floor with a recessed kick, as before.<br>'
+     'legs = 4" adjustable plastic legs under the bottom, no kick plate: the wood stays off the floor.'),
     ('top', 'Top panel', 'bool', ('base', 'chest', 'sink', 'blind', 'l', 'diagonal'),
      'Off = leave it open for a separate countertop.'),
     ('back', 'Back panel', 'bool', ('base', 'chest', 'sink', 'blind'),
@@ -105,8 +108,9 @@ FIELDS = [
      'The side hidden behind the cabinet on the other wall. The door goes on the other side.'),
     ('hinge', 'Hinge side', ['left', 'right'], ('base', 'sink', 'upper', 'diagonal', 'fronts'),
      'Looking at the front. Only used for a single door (21" wide or less) or the diagonal door.'),
-    ('material', 'Carcass and fronts', ['plywood', 'melamine'], CABINETS,
-     'Melamine: drawer boxes, shelves and backs stay plywood; exposed edges need edge banding.'),
+    ('material', 'Carcass and fronts', ['plywood', 'melamine', 'mdf'], CABINETS,
+     'Melamine: drawer boxes, shelves and backs stay plywood; exposed edges need edge banding.<br>'
+     'MDF: to be painted. Boxes, shelves and backs stay plywood; the cost includes primer and paint.'),
     ('ply', 'Carcass, doors and fronts', 'text', CABINETS + ('fronts',),
      '3/4 or 5/8, or the measured thickness: 0.71 or 18 mm.'),
     ('box_ply', 'Drawer boxes and shelves', 'text', CABINETS, '5/8 saves money; 3/4 if you prefer.'),
@@ -117,7 +121,7 @@ GROUPS = [('g_job', 'Job', ['job']),
           ('g_layout', 'Layout', ['corner_kind', 'sections', 'slides', 'openings', 'front_kind', 'front_style']),
           ('g_size', 'Size (inches)', ['width', 'wall1', 'wall2', 'door_width', 'heights', 'height', 'depth',
                                        'false_front']),
-          ('g_opts', 'Options', ['top', 'back', 'shelf', 'inside', 'blind_side', 'hinge']),
+          ('g_opts', 'Options', ['support', 'top', 'back', 'shelf', 'inside', 'blind_side', 'hinge']),
           ('g_mat', 'Material and thicknesses', ['material', 'ply', 'box_ply', 'thin_ply', 'bottom_ply'])]
 FIELD = {f[0]: f for f in FIELDS}
 SIZE_IDS = ('width', 'wall1', 'wall2', 'door_width', 'height', 'depth', 'false_front')
@@ -283,6 +287,7 @@ def _build(v):
         return m.run('')
     for k, x in plies.items():
         setattr(m, k, x)
+    m.LEGS = v['support'] == 'legs' and t != 'upper'
     return m.run('')
 
 
@@ -384,7 +389,7 @@ class Dialog:
         upper_corner = t in CORNERS and self.get('corner_kind') == 'upper'
         for fid, (_, _, _, types, _) in FIELD.items():
             vis = t in types
-            if upper_corner and fid in ('top', 'back', 'inside'):
+            if upper_corner and fid in ('top', 'back', 'inside', 'support'):
                 vis = False
             self.w[fid].isVisible = vis
         for gid, _, ids in GROUPS:

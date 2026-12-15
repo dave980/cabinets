@@ -160,8 +160,8 @@ class Builder:
         sk, sg = self.rect(comp, 'XY', name, x0, dx, y0, dy)
         body = self.extrude(comp, sk, sg, z0, dz, NEW).bodies.item(0)
         body.name = name
-        if MATERIAL == 'melamine' and 'PlyThick' in (dx, dy, dz):
-            body.attributes.add('CabinetTools', 'material', 'melamine')   # the CNC export keeps these on their own sheets
+        if MATERIAL in ('melamine', 'mdf') and 'PlyThick' in (dx, dy, dz):
+            body.attributes.add('CabinetTools', 'material', MATERIAL)   # the CNC export keeps these on their own sheets
         return comp, body
 
     def cut(self, comp, body, name, x0, dx, y0, dy, z0, dz):
@@ -340,16 +340,17 @@ def ask(ui):
         return False
     HEIGHT = float(v)
     while True:
-        v, cancelled = ui.inputBox('Carcass and door material: plywood or melamine?\n\n'
+        v, cancelled = ui.inputBox('Carcass and door material: plywood, melamine or mdf?\n\n'
                                    'Melamine: the shelves and back stay plywood, and the exposed edges need '
-                                   'iron-on edge banding.', title, MATERIAL)
+                                   'iron-on edge banding.\nMDF: painted afterwards; shelves and back stay plywood.',
+                                   title, MATERIAL)
         if cancelled:
             return False
         v = v.strip().lower()
         if v[:1] in ('p', 'm'):
-            MATERIAL = 'plywood' if v.startswith('p') else 'melamine'
+            MATERIAL = 'plywood' if v.startswith('p') else 'mdf' if v.startswith('md') else 'melamine'
             break
-        ui.messageBox('Please type plywood or melamine.', title)
+        ui.messageBox('Please type plywood, melamine or mdf.', title)
     plies = []
     for d, prompt in ((PLY, PLY_PROMPT), (BOX_PLY, SHELF_PROMPT), (THIN_PLY, THIN_PROMPT)):
         v = ask_ply(ui, title, d, prompt)
@@ -612,7 +613,9 @@ def run(_context: str):
            + (f' hinged on the {leaves[0][3]}' if len(leaves) == 1 else '')
            + f', {len(hz)} hinges per door, {shelf_note}.\n'
            f'{screws} confirmat screw holes'
-           + ('' if back_ok else ' (thin back: stapled into the side rabbets, top, bottom and rails)'))
+           + ('' if back_ok else ' (thin back: stapled into the side rabbets, top, bottom and rails)')
+           + ('\nMDF carcass and doors, to be painted: seal every edge with a shellac or oil primer first, '
+              'sand, then two coats of cabinet enamel.' if MATERIAL == 'mdf' else ''))
 
     # ---------- hardware list ----------
     n_leaves = len(leaves)

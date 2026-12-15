@@ -217,7 +217,51 @@
         "melamine 5/8": {
             "price": 60.0,
             "note": "estimate"
+        },
+        "mdf 3/4": {
+            "price": 48.98,
+            "note": "BMR 2026-12-14"
+        },
+        "mdf 5/8": {
+            "price": 45.0,
+            "note": "estimate (RONA 4x4 is $32.79)"
         }
     },
-    "_hst": 0.13
+    "_hst": 0.13,
+    "leg": {
+        "item": "Adjustable cabinet leg, plastic, 95-137 mm (3.74\" to 5.37\"), with toe-kick clip",
+        "code": "Bumiews 12 pack adjustable cabinet legs with toe kick clips and screws (Amazon.ca)",
+        "supplier": "Amazon.ca",
+        "pack": 12,
+        "price": 23.99,
+        "price_note": "Amazon.ca 2026-12-14, 12 pack ($2.00 a leg)",
+        "check": "Set to 4\" (101.6 mm), near the bottom of their range: that leaves about 1 3/8\" to raise the low side of a sloped garage floor. The round base plate is 2.27\" across. Screws and toe-kick clips come in the pack, so a kick board can be clipped on later."
+    },
+    "leg_screw": {
+        "item": "#8 x 5/8\" pan-head screws for the legs",
+        "code": "included with the legs",
+        "supplier": "",
+        "pack": 0,
+        "price": 0,
+        "price_note": "included with the legs"
+    },
+    "_paint": {
+        "_about": "Used for MDF parts in the cost estimate: both faces plus 10% for edges, primer once, paint per the coats.",
+        "primer": {
+            "item": "Shellac or oil primer (Zinsser BIN or Cover Stain)",
+            "gallon": 75.0,
+            "quart": 28.0,
+            "coverage_sqft": 350,
+            "coats": 1,
+            "note": "estimate"
+        },
+        "paint": {
+            "item": "Cabinet enamel (Benjamin Moore Advance or similar)",
+            "gallon": 97.99,
+            "quart": 42.99,
+            "coverage_sqft": 350,
+            "coats": 2,
+            "note": "Advance gallon $97.99, quart about $43, 2026-12-14"
+        }
+    }
 }

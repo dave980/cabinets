@@ -54,6 +54,7 @@ TOP = True             # base only
 HEIGHT = None
 DEPTH = None
 BACK = True            # base only
+LEGS = False           # base only: adjustable legs instead of the kick
 MATERIAL = 'plywood'   # carcass and fronts: 'plywood' or 'melamine'
 PLY = '3/4'            # carcass and doors: 3/4, 5/8, or measured
 BOX_PLY = '5/8'        # drawer boxes and shelves
@@ -247,7 +248,7 @@ def run(_context: str):
         cfg = dict(kind=KIND, style=STYLE, w1=WIDTH or std['w1'], w2=WIDTH2 or WIDTH or std['w2'],
                    depth=DEPTH or std['depth'], height=HEIGHT or (std['height'] if TOP or KIND == 'upper' else 34.5),
                    top=TOP if KIND == 'base' else False, inside=INSIDE if KIND == 'base' else 'shelves',
-                   hinge=HINGE, material=MATERIAL, ply=PLY, box_ply=BOX_PLY)
+                   hinge=HINGE, material=MATERIAL, ply=PLY, box_ply=BOX_PLY, legs=LEGS)
         msg = oc.build(load('BaseCabinetBuilder'), cfg)
         print(msg)
         if PROMPT:
@@ -259,6 +260,7 @@ def run(_context: str):
         m.SECTIONS = 'door'
         m.TOP, m.BACK = TOP, BACK
         m.HEIGHT = HEIGHT or (36 if TOP else 34.5)
+        m.LEGS = LEGS
     else:
         m = load('UpperCabinetBuilder')
         m.HEIGHT = HEIGHT or std['height']

@@ -67,7 +67,8 @@ SHELF = True                   # adjustable shelf in door sections
 BLIND = None                   # blind corner: None, or 'left'/'right' = the side hidden by the next cabinet
 BLIND_DOOR_WIDTH = 18          # blind corner: width of the one door, on the open side (inches)
 NAME = None                    # cabinet name for the hardware list title (set by the sink/corner scripts)
-MATERIAL = 'plywood'           # carcass, doors and fronts: 'plywood' or 'melamine'
+MATERIAL = 'plywood'           # carcass, doors and fronts: 'plywood', 'melamine' or 'mdf' (painted)
+LEGS = False                   # True: adjustable legs under the bottom instead of a kick plate
 PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measured (0.71, 18 mm)
 BOX_PLY = '5/8'                # drawer boxes and shelves
 THIN_PLY = '1/4'               # back panel and drawer bottoms (1/4 ply or hardboard)
@@ -212,8 +213,8 @@ class Builder:
         sk, sg = self.rect(comp, 'XY', name, x0, dx, y0, dy)
         body = self.extrude(comp, sk, sg, z0, dz, NEW).bodies.item(0)
         body.name = name
-        if MATERIAL == 'melamine' and 'BasePlyThick' in (dx, dy, dz):
-            body.attributes.add('CabinetTools', 'material', 'melamine')   # the CNC export keeps these on their own sheets
+        if MATERIAL in ('melamine', 'mdf') and 'BasePlyThick' in (dx, dy, dz):
+            body.attributes.add('CabinetTools', 'material', MATERIAL)   # the CNC export keeps these on their own sheets
         return comp, body
 
     def cut(self, comp, body, name, x0, dx, y0, dy, z0, dz):
@@ -321,6 +322,23 @@ def frac(inches, denom=16):
         return f'{whole}"'
     g = math.gcd(rem, denom)
     return (f'{whole} ' if whole else '') + f'{rem // g}/{denom // g}"'
+
+
+MDF_NOTE = ('MDF carcass and fronts, to be painted: seal every edge with a shellac or oil primer first (MDF '
+            'edges soak up paint), sand, then two coats of cabinet enamel. Paint or seal the bottom edges too: '
+            'MDF swells if it gets wet, so keep it off a damp floor.')
+
+
+def leg_count(width):
+    """4 legs, 6 over 36 in wide (a middle pair)."""
+    return 6 if width > 36 else 4
+
+
+def legs_note(width, depth):
+    n = leg_count(width)
+    return (f'Legs: {n} adjustable legs under the bottom, no kick plate. Centre each about 3" in from the sides, '
+            f'3" back from the front and 3" in from the back' + (', plus a pair at the middle' if n > 4 else '')
+            + '. Set them to 4" so the cabinet stands at its full height, then level it.')
 
 
 def hardware_list(title, rows):
@@ -501,14 +519,16 @@ def ask_ply(ui, title, default, prompt=PLY_PROMPT):
         ui.messageBox(f'"{v}" is not a thickness I can read. Try 3/4, 5/8, 1/4, 0.71 or 18 mm.', title)
 
 
-MATERIAL_PROMPT = ('Carcass, door and drawer-front material: plywood or melamine?\n\n'
+MATERIAL_PROMPT = ('Carcass, door and drawer-front material: plywood, melamine or mdf?\n\n'
                    'Melamine: the drawer boxes, bottoms, shelves and back stay plywood. Exposed edges need '
                    'iron-on edge banding, slides go on with Euro screws, and the bottom edges should be '
-                   'sealed and kept off a wet floor.')
+                   'sealed and kept off a wet floor.\n'
+                   'MDF: painted afterwards. Boxes, bottoms, shelves and back stay plywood; slides go on '
+                   'with Euro screws.')
 
 
 def ask_material(ui, title, default):
-    """Ask for the carcass material. Returns 'plywood', 'melamine' or None if cancelled."""
+    """Ask for the carcass material. Returns 'plywood', 'melamine', 'mdf' or None if cancelled."""
     while True:
         v, cancelled = ui.inputBox(MATERIAL_PROMPT, title, default)
         if cancelled:
@@ -516,9 +536,11 @@ def ask_material(ui, title, default):
         v = v.strip().lower()
         if v.startswith('p'):
             return 'plywood'
+        if v.startswith('md'):
+            return 'mdf'
         if v.startswith('m'):
             return 'melamine'
-        ui.messageBox('Please type plywood or melamine.', title)
+        ui.messageBox('Please type plywood, melamine or mdf.', title)
 
 
 def ask_plies(ui, title, defaults):
@@ -556,7 +578,7 @@ def run(_context: str):
         P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top surface (standard counter height 36")')
     else:
         P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Floor to top of the sides, no top panel (standard 34 1/2")')
-    P('BaseKickHeight', '4 in')
+    P('BaseKickHeight', '4 in', comment='Kick height, or with legs: floor to the underside of the bottom')
     P('BaseKickDepth', '4 in')
     P('BasePlyThick', f'{ply_inches(PLY):.4f} in', comment='Carcass, doors, drawer fronts')
     P('BoxPlyThick', f'{ply_inches(BOX_PLY):.4f} in', comment='Drawer boxes and shelves')
@@ -596,9 +618,9 @@ def run(_context: str):
     P('DrawerSlideDrawerHole3', '395 mm')
     P('SlidePilotDia', '0.125 in', comment='Pilot holes for slide screws')
     P('SlidePilotDepth', '0.375 in')
-    mel = MATERIAL == 'melamine'
+    mel = MATERIAL in ('melamine', 'mdf')          # slides go on with Euro screws
     P('CarcassSlidePilotDia', '5 mm' if mel else 'SlidePilotDia',
-      comment='Slide holes in the carcass: 5 mm for Euro screws in melamine')
+      comment='Slide holes in the carcass: 5 mm for Euro screws in melamine or MDF')
     P('CarcassSlidePilotDepth', '12 mm' if mel else 'SlidePilotDepth')
     P('DrawerRearGap', '0.75 in', comment='Drawer box back to rear mount rail')
     P('DrawerBoxBottomClear', f'{fmt(BOX_BOTTOM_CLEAR)} in', comment='Opening bottom to drawer box bottom')
@@ -699,13 +721,19 @@ def run(_context: str):
     start = b.tl.count
     inner_x0, inner_w = 'BasePlyThick', 'BaseWidth - 2 * BasePlyThick'
     rail_y = 'RearRailFront'
-    left, left_b = b.part(root, 'Left Side', '0 in', 'BasePlyThick', '0 in', 'BaseDepth', '0 in', 'BaseHeight')
-    b.cut(left, left_b, 'Kick notch', '-1 in', 'BasePlyThick + 2 in', '-1 in', 'BaseKickDepth + 1 in',
-          '-1 in', 'BaseKickHeight + 1 in')
-    right, right_b = b.part(root, 'Right Side', 'BaseWidth - BasePlyThick', 'BasePlyThick', '0 in', 'BaseDepth',
-                            '0 in', 'BaseHeight')
-    b.cut(right, right_b, 'Kick notch', 'BaseWidth - BasePlyThick - 1 in', 'BasePlyThick + 2 in', '-1 in',
-          'BaseKickDepth + 1 in', '-1 in', 'BaseKickHeight + 1 in')
+    if LEGS:   # sides stop at the underside of the bottom; the legs carry the box
+        left, left_b = b.part(root, 'Left Side', '0 in', 'BasePlyThick', '0 in', 'BaseDepth', 'BaseKickHeight',
+                              'BaseHeight - BaseKickHeight')
+        right, right_b = b.part(root, 'Right Side', 'BaseWidth - BasePlyThick', 'BasePlyThick', '0 in', 'BaseDepth',
+                                'BaseKickHeight', 'BaseHeight - BaseKickHeight')
+    else:
+        left, left_b = b.part(root, 'Left Side', '0 in', 'BasePlyThick', '0 in', 'BaseDepth', '0 in', 'BaseHeight')
+        b.cut(left, left_b, 'Kick notch', '-1 in', 'BasePlyThick + 2 in', '-1 in', 'BaseKickDepth + 1 in',
+              '-1 in', 'BaseKickHeight + 1 in')
+        right, right_b = b.part(root, 'Right Side', 'BaseWidth - BasePlyThick', 'BasePlyThick', '0 in', 'BaseDepth',
+                                '0 in', 'BaseHeight')
+        b.cut(right, right_b, 'Kick notch', 'BaseWidth - BasePlyThick - 1 in', 'BasePlyThick + 2 in', '-1 in',
+              'BaseKickDepth + 1 in', '-1 in', 'BaseKickHeight + 1 in')
     if DADO:   # bottom dado: through, front to back, in the inner face of each side
         b.cut(left, left_b, 'Bottom dado', 'BasePlyThick - DadoDepth', 'DadoDepth + 1 mm', '-1 in',
               'BaseDepth + 2 in', 'BaseKickHeight', 'BasePlyThick + DadoFit')
@@ -716,7 +744,8 @@ def run(_context: str):
     bottom_d = 'BaseDepth - BackThick' if thin_back else 'BaseDepth'
     bottom = b.part(root, 'Bottom', 'BasePlyThick - DadoDepth', 'BaseWidth - 2 * ( BasePlyThick - DadoDepth )',
                     '0 in', bottom_d, 'BaseKickHeight', 'BasePlyThick')
-    kick = b.part(root, 'Kick Plate', inner_x0, inner_w, 'BaseKickDepth', 'BasePlyThick', '0 in', 'BaseKickHeight')
+    kick = None if LEGS else b.part(root, 'Kick Plate', inner_x0, inner_w, 'BaseKickDepth', 'BasePlyThick', '0 in',
+                                    'BaseKickHeight')
     back = None
     if thin_back:
         for side, sb, x0 in ((left, left_b, 'BasePlyThick - BackRabbet'),
@@ -752,7 +781,6 @@ def run(_context: str):
     rail_mid = f'( {rail_y} + BasePlyThick / 2 )'
     side_joints = [  # (name, edge part, centres as (y, z))
         ('Bottom', bottom, [(y, mid) for y in b.spread('0 in', bottom_d)]),
-        ('Kick', kick, [('BaseKickDepth + BasePlyThick / 2', z) for z in b.spread('0 in', 'BaseKickHeight')]),
         ('Bottom rail', brr, [(rail_mid, z) for z in b.spread('BaseKickHeight + BasePlyThick',
                                                               'BaseKickHeight + BasePlyThick + BaseRearUpperMountRailWidth')]),
         ('Top rail rear mount', trr, [(rail_mid, z) for z in b.spread('BaseHeight - BaseRearUpperMountRailWidth',
@@ -764,6 +792,9 @@ def run(_context: str):
         ('Top rail rear', trb, [(y, 'BaseHeight - BasePlyThick / 2')
                                 for y in b.spread(f'{rail_y} - BaseTopRailWidth', rail_y)]),
     ]
+    if kick:
+        side_joints.append(('Kick', kick, [('BaseKickDepth + BasePlyThick / 2', z)
+                                           for z in b.spread('0 in', 'BaseKickHeight')]))
     if back_ok:   # between the mount rails, so back and rail screws don't crowd each other
         side_joints.append(('Back', back, [('BaseDepth - BackThick / 2', z) for z in b.spread(
             'BaseKickHeight + BasePlyThick + BaseRearUpperMountRailWidth',
@@ -775,9 +806,10 @@ def run(_context: str):
         screws += b.confirmat((right, right_b), edge, 'YZ', f'R {nm}', centres, 'BaseWidth', -1, ft)
     xs = b.spread('BasePlyThick', 'BaseWidth - BasePlyThick')
     # down through the cabinet floor into the top edge of the kick plate
-    screws += b.confirmat(bottom, kick, 'XY', 'Floor to kick',
-                          [(x, 'BaseKickDepth + BasePlyThick / 2') for x in xs],
-                          'BaseKickHeight + BasePlyThick', -1)
+    if kick:
+        screws += b.confirmat(bottom, kick, 'XY', 'Floor to kick',
+                              [(x, 'BaseKickDepth + BasePlyThick / 2') for x in xs],
+                              'BaseKickHeight + BasePlyThick', -1)
     # up from under the floor into the bottom rear rail and the back
     screws += b.confirmat(bottom, brr, 'XY', 'Floor to rail', [(x, rail_mid) for x in xs], 'BaseKickHeight', 1)
     if back_ok:
@@ -922,6 +954,8 @@ def run(_context: str):
            + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.'
            + ('\nMelamine carcass and fronts: band the exposed edges, seal the bottom edges of the sides '
               'and kick plate, and keep it off a wet floor.' if MATERIAL == 'melamine' else '')
+           + ('\n' + MDF_NOTE if MATERIAL == 'mdf' else '')
+           + ('\n' + legs_note(WIDTH, DEPTH) if LEGS else '')
            + f'\nThicknesses: carcass {PLY} {MATERIAL} ({ply_inches(PLY):.3f}"), drawer boxes and shelves {BOX_PLY} '
            f'({ply_inches(BOX_PLY):.3f}"), back {THIN_PLY} ({ply_inches(THIN_PLY):.3f}"), '
            f'drawer bottoms {BOTTOM_PLY or THIN_PLY} ({ply_inches(BOTTOM_PLY or THIN_PLY):.3f}").')
@@ -939,8 +973,11 @@ def run(_context: str):
           'drawer slides: 6 into the carcass and 6 into the box per drawer')
          + (' - into 5/8" box sides use 1/2" screws' if b.ev('BoxPlyThick') < 0.7 * inch else ''),
          SLIDE_SPECS[SLIDES]['screw']),
-        (n_drawers * 6 if mel else 0, 'Euro screws, 6.3 x 13 mm', 'drawer slides into the melamine carcass, 6 per drawer '
+        (n_drawers * 6 if mel else 0, 'Euro screws, 6.3 x 13 mm', f'drawer slides into the {MATERIAL} carcass, 6 per drawer '
          '(5 mm holes are drilled)', 'slide_screw_euro'),
+        (leg_count(WIDTH) if LEGS else 0, 'Adjustable cabinet legs, set to 4" (95-137 mm)',
+         'under the bottom panel, see the leg positions above', 'leg'),
+        (leg_count(WIDTH) * 4 if LEGS else 0, '#8 x 5/8" pan-head screws', 'legs to the bottom, 4 each', 'leg_screw'),
         (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
          f'{n_leaves} door{"s" if n_leaves != 1 else ""}', 'hinge'),
         (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
@@ -957,7 +994,7 @@ def run(_context: str):
          else 'up through the top rails into the countertop - check the length suits your countertop', 'top_screw'),
         (2 * studs, '#10 x 3" cabinet screws', f'through the two rear rails into the wall studs ({studs} per rail, estimate)', 'wall_screw'),
     ]
-    if mel:   # front edges of the sides and bottom, every edge of the fronts and the top, plus 10%
+    if MATERIAL == 'melamine':   # front edges of the sides and bottom, every edge of the fronts and the top, plus 10%
         edge_cm += 2 * b.ev('BaseHeight') + b.ev('BaseWidth - 2 * BasePlyThick')
         if TOP:
             edge_cm += 2 * b.ev('BaseWidth + BaseDepth + 4 * TopOverhang')
