@@ -39,7 +39,7 @@ canvas{width:100%;height:340px;background:#fbfaf8;border-radius:10px;touch-actio
 .item:first-child{border-top:0}.item .t{flex:1}
 .x{background:none;border:0;color:var(--bad);font-size:20px;padding:4px 8px}
 #msg{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;display:none;max-width:92%;z-index:9;white-space:pre-wrap}
-details summary{cursor:pointer;color:var(--mute);font-size:14px}
+#flist .frow .btn{padding:9px 12px;font-size:15px}#flist details{margin-top:8px}details summary{cursor:pointer;color:var(--mute);font-size:14px}
 a{color:var(--acc)}
 </style>
 </head>
@@ -167,8 +167,9 @@ $('#exp').onclick=async()=>{const ids=[...document.querySelectorAll('.bk:checked
   $('#exp').disabled=true;$('#ebusy').textContent='Laying out sheets...';try{const r=await api('/api/export',body);toast('Exported to '+r.folder);show('files')}catch(e){toast(e.message,8000)}$('#exp').disabled=false;$('#ebusy').textContent=''};
 async function loadFiles(){const L=$('#flist');L.innerHTML='<div class="mute">Loading...</div>';const ex=await api('/api/exports');L.innerHTML='';if(!ex.length)L.append(el('div',{className:'card mute',textContent:'No exports yet.'}));
   for(const x of ex){const q=encodeURIComponent(x.folder);const c=el('div',{className:'card'},el('h2',{textContent:x.folder}));
-    const row=el('div',{className:'row'},el('a',{className:'btn sec',href:'/exports/'+q+'.zip',textContent:'Download zip'}));
-    if(x.nc.length&&S.fluidnc){const b=el('button',{className:'btn',textContent:'Send '+x.nc.length+' .nc to router'});b.onclick=async()=>{if(!confirm('Copy '+x.nc.length+' G-code files to the router SD card (folder /cabinets)?'))return;b.disabled=true;b.textContent='Sending...';try{const r=await api('/api/send',{folder:x.folder,files:x.nc});toast('Sent '+r.sent.length+' files to '+r.dest);b.textContent='Sent'}catch(e){toast(e.message,8000);b.textContent='Send again';b.disabled=false}};row.append(b)}
+    const row=el('div',{className:'row frow'},el('a',{className:'btn sec',href:'/exports/'+q+'.zip',textContent:'Download'}));
+    if(x.nc.length&&S.fluidnc){const b=el('button',{className:'btn',textContent:'Send '+x.nc.length+' to router'});b.onclick=async()=>{if(!confirm('Copy '+x.nc.length+' G-code files to the router SD card (folder /cabinets)?'))return;b.disabled=true;b.textContent='Sending...';try{const r=await api('/api/send',{folder:x.folder,files:x.nc});toast('Sent '+r.sent.length+' files to '+r.dest);b.textContent='Sent'}catch(e){toast(e.message,8000);b.textContent='Send again';b.disabled=false}};row.append(b)}
+    const del=el('button',{className:'btn sec',textContent:'Delete',style:'color:var(--bad)'});del.onclick=async()=>{if(!confirm('Delete the export folder "'+x.folder+'" and its '+x.files.length+' files from the server? This cannot be undone.'))return;del.disabled=true;try{await api('/api/exports/'+q,undefined,'DELETE');toast('Deleted '+x.folder);loadFiles()}catch(e){toast(e.message,8000);del.disabled=false}};row.append(del);
     c.append(row);const d=el('details',{},el('summary',{textContent:x.files.length+' files'}));for(const f of x.files)d.append(el('div',{},el('a',{href:'/exports/'+q+'/'+encodeURIComponent(f),target:'_blank',textContent:f})));c.append(d);L.append(c)}}
 init().catch(e=>toast('Could not reach the server: '+e.message,10000));
 </script>

@@ -233,7 +233,16 @@ class Handler(BaseHTTPRequestHandler):
             self._err(e, 500)
 
     def do_DELETE(self):
-        p = self.path.split('?')[0]
+        p = urllib.parse.unquote(self.path.split('?')[0])
+        if p.startswith('/api/exports/'):
+            name = p[len('/api/exports/'):]
+            folder = os.path.normpath(os.path.join(EXPORTS, name))
+            if '/' in name or not name or os.path.dirname(folder) != os.path.normpath(EXPORTS) \
+                    or not os.path.isdir(folder):
+                return self._send(404, {'error': 'no such export'})
+            import shutil
+            shutil.rmtree(folder)
+            return self._send(200, {'ok': True})
         if p.startswith('/api/batch/'):
             batch.pop(p.rsplit('/', 1)[1], None)
             _save_batch()
