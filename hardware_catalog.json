@@ -58,11 +58,11 @@
         "pack": 50
     },
     "pull": {
-        "item": "Pull or knob",
-        "code": "your choice",
-        "supplier": "",
-        "pack": 1,
-        "check": "DoorBuilder drills for 96 mm (3-3/4\") centres by default."
+        "item": "Pull, 5\" T-bar, 3\" (76 mm) centres, matte black",
+        "code": "Ravinte 5\" length / 3\" hole centre, black, 30 pack (Amazon.ca)",
+        "supplier": "Amazon.ca",
+        "pack": 30,
+        "check": "DoorBuilder drills two 3/16\" through holes at 3\" (76.2 mm) centres. The bar is 5\" long, 1/2\" thick and stands 1-1/4\" off the front. Use the screws in the box; if they are too short for a 3/4\" front plus a 1/4\" back, buy longer ones to match their thread."
     },
     "pull_screw": {
         "item": "#8-32 machine screw for pulls",

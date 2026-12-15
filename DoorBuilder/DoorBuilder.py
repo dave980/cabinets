@@ -15,7 +15,7 @@ Holes
 -----
   Pull holes (through). Drawer fronts: centred, horizontal pull.
   Doors: vertical pull on the handle side, PullFromTop down from the top.
-  For a single knob hole, change the PullCC line below from '96 mm' to
+  For a single knob hole, change the PullCC line below from '3 in' to
   '0 in' before running.
   Doors also get 35 mm cup hinge bores in the back face on the hinge side.
 
@@ -319,7 +319,7 @@ def run(_context: str):
     P('PanelClear', '0.0625 in', comment='Shaker: panel float in groove, per side')
     P('RecessBorder', '2.25 in', comment='CNC style: frame width around the recess')
     P('RecessDepth', '0.25 in', comment='CNC style: recess depth')
-    P('PullCC', '96 mm', comment='Pull screw centres (0 = single knob hole)')
+    P('PullCC', '3 in', comment='Pull screw centres (0 = single knob hole)')
     P('PullHoleDia', '0.1875 in', comment='Pull screw clearance hole')
     P('PullFromTop', '3 in', comment='Doors: top edge to top pull hole')
     P('PullFromSide', 'StileWidth / 2' if STYLE == 'shaker' else '1.25 in',
@@ -433,7 +433,7 @@ def run(_context: str):
     screw_len = math.ceil((thick + 0.3) * 4) / 4                # through the front plus ~3/8" into the pull
     what = 'drawer front' if KIND == 'drawer' else 'door'
     hw = [
-        (n, 'Knobs' if knob else f'Pulls, {fmt(round(b.ev("PullCC") * 10, 1))} mm centres',
+        (n, 'Knobs' if knob else f'Pulls, {fmt(round(b.ev("PullCC") * 10, 1))} mm ({frac(b.ev("PullCC") / inch)}") centres',
          f'one per {what}', 'pull'),
         (n * (1 if knob else 2), f'#8-32 x {frac(screw_len)} machine screws',
          'pull screws - often included with the pulls; check the length', 'pull_screw'),

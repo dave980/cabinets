@@ -136,9 +136,9 @@ Builds drawer fronts or cabinet doors, laid flat face-up the way they sit on the
 - **Hinge side** (doors only).
 
 Holes:
-- **Drawer fronts:** through holes for a horizontal pull, centred. Default 96 mm centres.
+- **Drawer fronts:** through holes for a horizontal pull, centred. Default 3" (76.2 mm) centres, for the Ravinte 5" T-bar pulls.
 - **Doors:** a vertical pull on the handle side, `PullFromTop` down from the top, plus 35 mm cup hinge bores in the back on the hinge side: 2 hinges, 3 over 40", 4 over 60".
-- For a single knob hole, change the `PullCC` line in `DoorBuilder.py` from `'96 mm'` to `'0 in'` before running.
+- For a single knob hole, change the `PullCC` line in `DoorBuilder.py` from `'3 in'` to `'0 in'` before running.
 
 Every piece is its own component for cut lists. Sizes (`FrontWidth`, `Front1Height`, `FrontThick`, `StileWidth`, `RailWidth`, `PullCC`, `HingeFromEnd`, ...) are User Parameters.
 
