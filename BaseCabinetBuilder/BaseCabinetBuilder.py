@@ -583,14 +583,14 @@ def run(_context: str):
     P('BackFit', '0.3 mm', comment='Extra rabbet width so the back drops in')
     P('DrawerSlideWidth', SLIDE_SPECS[SLIDES]['width'], comment=f'Clearance per side for the {SLIDES} slides')
     P('DrawerSlideSetback', '0 in', comment='Slide front back from carcass front')
-    # standard 45 mm slide pattern, 500 mm (20") slides: cabinet member 35 + 64 / 224 / 320,
-    # drawer member 48 + 192 / 384 (VEVOR 4605S2.500 chart; matches the FCOUMY slides measured)
+    # measured on Dave's black FCOUMY 20" slides (mm from the front end of each member):
+    # cabinet member 7, 35, 100, 195, 260, 440; drawer member 27, 37, 53, 220, 230, 245, 395
     P('DrawerSlideCarcassHole1', '35 mm', comment='Carcass front edge to slide screw hole')
-    P('DrawerSlideCarcassHole2', '259 mm')
-    P('DrawerSlideCarcassHole3', '355 mm')
-    P('DrawerSlideDrawerHole1', '48 mm', comment='Drawer box front to slide screw hole')
-    P('DrawerSlideDrawerHole2', '240 mm')
-    P('DrawerSlideDrawerHole3', '432 mm')
+    P('DrawerSlideCarcassHole2', '260 mm')
+    P('DrawerSlideCarcassHole3', '440 mm')
+    P('DrawerSlideDrawerHole1', '37 mm', comment='Drawer box front to slide screw hole')
+    P('DrawerSlideDrawerHole2', '230 mm')
+    P('DrawerSlideDrawerHole3', '395 mm')
     P('SlidePilotDia', '0.125 in', comment='Pilot holes for slide screws')
     P('SlidePilotDepth', '0.375 in')
     mel = MATERIAL == 'melamine'

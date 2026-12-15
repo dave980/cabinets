@@ -96,7 +96,7 @@ No 5 mm drill is needed: the 1/8" bit helix-mills the 5 mm holes. Hole sizes nee
    - **Full sheets, ATC off:** 1219 mm sheets, ATC removed, one file per bit, bits changed by hand and Z set with the touch plate.
    The machine reference currently says generated tile files leave `M6` out; that rule needs changing for the ripped-sheet mode.
 4. **Plywood:** not bought yet. The scripts now ask for the thickness: 3/4, 5/8, or a measured value. Nominal sheets are thinner than named, so enter the measured value before exporting for the CNC.
-5. **Drawer slides:** FCOUMY 20" soft-close 3-fold ball-bearing side-mount slides, black, 100 lb, 6 pairs (Amazon.ca, $11.67 a pair). Cheaper non-soft-close option: VEVOR 20" full extension, 10 pairs ($8.89 a pair; not soft-close despite the listing). Both 45 mm tall, 1/2" side clearance. Screw holes use the standard 45 mm pattern for 500 mm slides: carcass 35, 259, 355 mm; drawer 48, 240, 432 mm from the front.
+5. **Drawer slides:** FCOUMY 20" soft-close 3-fold ball-bearing side-mount slides, black, 100 lb, 6 pairs (Amazon.ca, $11.67 a pair). Cheaper non-soft-close option: VEVOR 20" full extension, 10 pairs ($8.89 a pair; not soft-close despite the listing). Both 45 mm tall, 1/2" side clearance. Screw holes measured on the FCOUMY slides: carcass 35, 260, 440 mm; drawer 37, 230, 395 mm from the front.
 6. **CAM:** VCarve. Export one DXF per sheet with a layer per operation, as above.
 
 7. **Joinery:** confirmat 7 x 50 mm for both 5/8" and 3/4" plywood, plus a dado for the base bottom and rabbets for the upper top and bottom.
