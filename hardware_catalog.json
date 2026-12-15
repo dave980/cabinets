@@ -7,11 +7,11 @@
         "pack": 50
     },
     "slide_pair": {
-        "item": "Drawer slides, side mount, 3-fold ball bearing, full extension, soft close, 20\", 100 lb (pair)",
-        "code": "Generic 20\" soft-close 3-fold ball-bearing slides, black (Amazon, 6 pairs per pack)",
-        "supplier": "Amazon",
-        "pack": 6,
-        "check": "Standard 45 mm ball-bearing slides need 1/2\" side clearance, which the scripts now use. When they arrive, measure the gap they need and the screw hole positions on the cabinet member, and match DrawerSlideWidth and the DrawerSlide...Hole parameters."
+        "item": "Drawer slides, side mount, full extension, ball bearing, 100 lb, 20\" (pair)",
+        "code": "VEVOR 20\" full extension slides, 10 pairs per pack (Amazon; the listing says soft-close but they are not)",
+        "supplier": "Amazon.ca, about $88.90 for 10 pairs",
+        "pack": 10,
+        "check": "Not soft-close. 45 mm tall, 1/2\" side clearance. Measure the round screw holes on the cabinet and drawer members (front end to centre) and match the DrawerSlide...Hole parameters before cutting."
     },
     "slide_screw": {
         "item": "#6 x 1/2\" or 5/8\" pan-head screws for drawer slides",

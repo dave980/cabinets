@@ -96,7 +96,7 @@ No 5 mm drill is needed: the 1/8" bit helix-mills the 5 mm holes. Hole sizes nee
    - **Full sheets, ATC off:** 1219 mm sheets, ATC removed, one file per bit, bits changed by hand and Z set with the touch plate.
    The machine reference currently says generated tile files leave `M6` out; that rule needs changing for the ripped-sheet mode.
 4. **Plywood:** not bought yet. The scripts now ask for the thickness: 3/4, 5/8, or a measured value. Nominal sheets are thinner than named, so enter the measured value before exporting for the CNC.
-5. **Drawer slides:** 20" soft-close 3-fold ball-bearing side-mount slides (Amazon, 6 pairs). The scripts now use 1/2" side clearance; measure the hole positions when they arrive.
+5. **Drawer slides:** VEVOR 20" full-extension ball-bearing side-mount slides, 100 lb, 10 pairs (Amazon). Not soft-close, whatever the listing says. 45 mm tall, 1/2" side clearance. Hole positions still to be measured and matched before cutting.
 6. **CAM:** VCarve. Export one DXF per sheet with a layer per operation, as above.
 
 7. **Joinery:** confirmat 7 x 50 mm for both 5/8" and 3/4" plywood, plus a dado for the base bottom and rabbets for the upper top and bottom.
