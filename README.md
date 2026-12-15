@@ -13,6 +13,27 @@ The dialog and the builders load straight from this repo, so a `git pull` update
 
 Each run makes a new design and doesn't touch open ones.
 
+## Cabinet Builder without Fusion (Standalone)
+
+Double-click **Standalone/Cabinet Builder.bat**. It opens a window with the same list as the Build Cabinet
+dialog (cabinet type, job, sizes, options, materials). Press **Build** and you get, in about a second:
+
+- the summary, cost estimate and parts list (the parts list CSV is saved as usual);
+- a 3D view (drag to turn, wheel to zoom, untick "Show doors and drawer fronts" to look inside);
+- an overlap check: any two parts that share wood are listed above the summary.
+
+Every cabinet you build goes on the **Batch** tab. Select one or more and press **Export selected for CNC**:
+the sheets, flip files, cut list and summary go to Documents/Cabinet CNC, exactly as Export for CNC writes
+them from Fusion. Choose "Tool changer on the bed" (ripped sheet, M6) or "Full-width sheet".
+
+It runs the same builder scripts as the Fusion add-in, against a small stand-in for the Fusion API
+(`Standalone/fakeadsk`), so the two always make the same parts. `Standalone/flatten.py` turns each part into
+the flat panel the CNC export lays out. Checked against Fusion's own export for every cabinet type
+(`Standalone/tests`): same parts, sizes, holes, pockets and outlines. It needs Python 3 with tkinter (the
+python.org or Microsoft Store Python, or the copy inside Fusion, which the .bat finds by itself).
+
+From a command line: `python Standalone/cabinet_app.py base width=24 sections="6, 6, door" job=G-101`.
+
 ## BaseCabinetBuilder
 
 Builds a parametric base cabinet with any mix of drawers and door sections.

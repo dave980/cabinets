@@ -320,7 +320,7 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
         key = next((k for k in by_thick if k[1] == mat and abs(k[0] - p.thick) < 0.3), (round(p.thick, 1), mat))
         by_thick.setdefault(key, []).append(p)
     for (t, mat), group in sorted(by_thick.items()):
-        tag = '_melamine' if mat == 'melamine' else ''
+        tag = '' if mat == 'plywood' else f'_{mat}'
         placements, n_sheets, problems = L.layout(group, sheet_w, sheet_l)
         notes += problems
         for s in range(n_sheets):
@@ -369,6 +369,9 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
     if any(k[1] == 'melamine' for k in by_thick):
         notes.append('Melamine sheets: cut them with the compression bit (T4) so both faces stay clean, and measure '
                      'the sheet (often a true 3/4" or 18 mm) before setting the job thickness')
+    if any(k[1] == 'mdf' for k in by_thick):
+        notes.append('MDF sheets: very fine dust - run the dust shoe and wear a mask. Measure the sheet before '
+                     'setting the job thickness')
     if notes:
         summary += ['Needs a look:'] + [f'  - {n}' for n in notes]
     with open(os.path.join(out_dir, 'summary.txt'), 'w') as f:

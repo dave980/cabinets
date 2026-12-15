@@ -56,6 +56,7 @@ class Built:
         self.label = (f'{job} - ' if job else '') + t.split(' (')[0] + \
             (f' {values["width"]:g}"' if values['type'] not in ('l', 'diagonal') else f' {values["wall1"]:g}"')
         self.parts, self.notes = flatten.read_design(design)
+        design.parentDocument.name = self.label      # names it in the export summary
 
 
 def build(values):
