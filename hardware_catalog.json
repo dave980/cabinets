@@ -139,5 +139,12 @@
         "supplier": "Lee Valley, Richelieu",
         "pack": 100,
         "check": "For the slides into melamine. Check the heads sit flat in the slide's holes; if not, use #8 x 5/8\" pan-head screws into the 5 mm holes."
+    },
+    "lazy_susan": {
+        "item": "Full-round lazy susan, 2 shelves, adjustable pole",
+        "code": "Rev-A-Shelf 6472 series or similar, in the diameter listed",
+        "supplier": "Lee Valley, Richelieu, Home Depot, Amazon",
+        "pack": 1,
+        "check": "Check the pole adjusts to the inside height (bottom panel to top panel) and that the trays will go in through the door openings before you buy."
     }
 }

@@ -1,7 +1,17 @@
 """
 Corner Cabinet Builder for Autodesk Fusion
 ===========================================
-Builds a blind corner cabinet, base or upper.
+Builds a corner cabinet, base or upper, in one of three styles:
+
+  blind     a box that runs into the corner, described below
+  L         L-shaped, fills the corner along both walls, two doors
+  diagonal  45 degree front with one door
+
+The L and diagonal styles are built by open_corner.py in this folder; see the
+notes at the top of that file. They can have fixed shelves or (base) a
+full-round lazy susan.
+
+Blind corner:
 
 A blind corner cabinet is a normal box that runs into the corner. The next
 cabinet on the other wall butts against its face and hides one end of it
@@ -32,7 +42,11 @@ TITLE = 'Corner Cabinet Builder'
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # defaults when PROMPT is False
+STYLE = 'blind'        # 'blind', 'L' or 'diagonal'
 KIND = 'base'          # 'base' or 'upper'
+INSIDE = 'shelves'     # L / diagonal base: 'shelves' or 'susan'
+HINGE = 'right'        # diagonal: which end of the door the hinges are on, looking at it
+WIDTH2 = None          # L: length along the second wall
 BLIND = 'left'         # side hidden by the next cabinet, looking at the front
 WIDTH = None           # None = standard for the kind
 DOOR_WIDTH = None
@@ -100,9 +114,18 @@ class Asker:
 def ask(ui):
     global MATERIAL, BOX_PLY, THIN_PLY, KIND, BLIND, WIDTH, DOOR_WIDTH, TOP, HEIGHT, DEPTH, BACK, PLY
     a = Asker(ui)
+    style = a.text('Corner cabinet style?\n\n'
+                   'blind = a box that runs into the corner, its end hidden by the next cabinet\n'
+                   'L = L-shaped, fills the corner along both walls, a door on each face\n'
+                   'diagonal = 45 degree front with one door\n\n(blind / L / diagonal)',
+                   STYLE.lower(), ('blind', 'l', 'diagonal'))
+    if style is None:
+        return False
     kind = a.text('Base or upper corner cabinet?  (base / upper)', KIND, ('base', 'upper'))
     if kind is None:
         return False
+    if style != 'blind':
+        return ask_open(ui, a, 'L' if style == 'l' else 'diagonal', kind)
     blind = a.text('Which side is blind - hidden behind the cabinet on the other wall?\n'
                    'Looking at the front:  left / right', BLIND, ('left', 'right'))
     if blind is None:
@@ -150,10 +173,86 @@ def ask(ui):
     return True
 
 
+def ask_open(ui, a, style, kind):
+    global STYLE, KIND, WIDTH, WIDTH2, DEPTH, HEIGHT, TOP, INSIDE, HINGE, MATERIAL, PLY, BOX_PLY, THIN_PLY
+    std = load_open().STD[kind]
+    if style == 'L':
+        w1 = a.number('Length along the BACK wall, in inches (corner to the end of the cabinet).\n\n'
+                      f'Standard: {std["w1"]}".', std['w1'])
+        if w1 is None:
+            return False
+        w2 = a.number('Length along the SIDE wall, in inches.\n\n'
+                      f'Standard: {std["w2"]}".', std['w2'])
+        if w2 is None:
+            return False
+    else:
+        w1 = a.number('Length along each wall, in inches (both walls the same for a diagonal corner).\n\n'
+                      f'Standard: {std["w1"]}".', std['w1'])
+        if w1 is None:
+            return False
+        w2 = w1
+    d = a.number(f'Depth in inches. Standard {std["depth"]}".', std['depth'])
+    if d is None:
+        return False
+    top = False
+    inside = 'shelves'
+    if kind == 'base':
+        top = a.yes_no('Include a top panel?\n\nNo = leave it open for a separate countertop.')
+        if top is None:
+            return False
+        h = a.number('Height in inches, floor to the top surface. Standard 36".' if top else
+                     'Box height in inches. Standard 34 1/2" (room for a 1 1/2" countertop).', 36 if top else 34.5)
+        if h is None:
+            return False
+        inside = a.text('Inside: fixed shelf or a full-round lazy susan?  (shelves / susan)', INSIDE,
+                        ('shelves', 'susan'))
+        if inside is None:
+            return False
+    else:
+        h = a.number(f'Cabinet height in inches. Standard {std["height"]}".', std['height'])
+        if h is None:
+            return False
+    hinge = HINGE
+    if style == 'diagonal':
+        hinge = a.text('Hinges on which end of the door, looking at it?  (left / right)', HINGE, ('left', 'right'))
+        if hinge is None:
+            return False
+    mat = load('BaseCabinetBuilder').ask_material(ui, TITLE, MATERIAL)
+    if mat is None:
+        return False
+    ply = load('BaseCabinetBuilder').ask_plies(ui, TITLE, (PLY, BOX_PLY, THIN_PLY))
+    if ply is None:
+        return False
+    STYLE, KIND, WIDTH, WIDTH2, DEPTH, HEIGHT, TOP, INSIDE, HINGE, MATERIAL = \
+        style, kind, w1, w2, d, h, top, inside, hinge, mat
+    PLY, BOX_PLY, THIN_PLY = ply
+    return True
+
+
+def load_open():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'open_corner.py')
+    spec = importlib.util.spec_from_file_location('open_corner', path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 def run(_context: str):
     ui = adsk.core.Application.get().userInterface
     if PROMPT and not ask(ui):
         return
+    if STYLE != 'blind':
+        oc = load_open()
+        std = oc.STD[KIND]
+        cfg = dict(kind=KIND, style=STYLE, w1=WIDTH or std['w1'], w2=WIDTH2 or WIDTH or std['w2'],
+                   depth=DEPTH or std['depth'], height=HEIGHT or (std['height'] if TOP or KIND == 'upper' else 34.5),
+                   top=TOP if KIND == 'base' else False, inside=INSIDE if KIND == 'base' else 'shelves',
+                   hinge=HINGE, material=MATERIAL, ply=PLY, box_ply=BOX_PLY)
+        msg = oc.build(load('BaseCabinetBuilder'), cfg)
+        print(msg)
+        if PROMPT:
+            ui.messageBox(msg, TITLE)
+        return msg
     std = STD[KIND]
     if KIND == 'base':
         m = load('BaseCabinetBuilder')

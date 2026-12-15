@@ -77,7 +77,7 @@ BOX_TOP_CLEAR = 1.0            # inches, drawer box top to the opening above
 BOX_BOTTOM_CLEAR = 0.5         # inches, opening bottom to drawer box bottom
 BOTTOM_UP = 0.5                # inches, drawer box lower edge to the bottom groove (tool chest: 1/4)
 SLIDE_SPECS = {
-    'standard': dict(width='0.5 in', height='1.375 in', key='slide_pair', screw='slide_screw',
+    'standard': dict(width='0.5 in', height='45 mm', key='slide_pair', screw='slide_screw',
                      name='Drawer slides, side mount, full extension, 100 lb'),
     'heavy': dict(width='0.75 in', height='2.09 in', key='slide_pair_heavy', screw='slide_screw_heavy',
                   name='Heavy-duty drawer slides, side mount, full extension, 200 lb'),
@@ -661,7 +661,7 @@ def run(_context: str):
     inch = 2.54
     problems = []
     min_box = max(b.ev('DrawerSlideHeight'),
-                  b.ev('DrawerBottomUp + DrawerBottomThick + wiggle')) + 0.25 * inch
+                  b.ev('DrawerBottomUp + DrawerBottomThick + wiggle')) + 0.125 * inch   # 1/8" more than the slide
     for i, (k, v) in enumerate(secs, 1):
         op = b.ev(f'Section{i}Opening')
         if k == 'drawer' and b.ev(f'Section{i}BoxHeight') < min_box:

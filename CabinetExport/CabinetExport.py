@@ -241,7 +241,9 @@ def read_design(design, prefix=''):
             seen[name] = seen.get(name, 0) + 1
             if seen[name] > 1:
                 name = f'{name} {seen[name]}'
-            p, note = read_part(body, f'{prefix}{name}')
+            # read the component's own body: a part turned to an angle in the cabinet
+            # (a diagonal corner door) is still flat along its component's axes
+            p, note = read_part(body.nativeObject or body, f'{prefix}{name}')
             if p:
                 parts.append(p)
             if note:
