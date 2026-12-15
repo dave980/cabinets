@@ -97,7 +97,7 @@ def hardware(csv_path, cat):
             out.append((qty, r[1], pack, 0.0, 0.0, 0, 0.0, 'included'))
             continue
         each = price / pack if pack > 1 else price
-        packs = math.ceil(qty / pack) if pack > 1 else qty
+        packs = math.ceil(qty / pack) if pack > 1 else int(math.ceil(qty))
         out.append((qty, r[1], pack, price, qty * each, packs, packs * price, ''))
     return out
 
@@ -113,7 +113,7 @@ def report(design, csv_path, job=''):
     total, alone = sg_share + hw_share, sg_alone + hw_alone
     lines = ['COST ESTIMATE (CAD before tax; prices in hardware_catalog.json)']
     for label, n, share, whole, price, c_share, c_alone, note in sg:
-        lines.append(f'  {label}: {n} parts, {share:.2f} sheets of material'
+        lines.append(f'  {label}: {n} part{"s" if n != 1 else ""}, {share:.2f} sheets of material'
                      + (f' at {money(price)} = {money(c_share)}' if price else '')
                      + f'  (nests on {whole} whole sheet{"s" if whole != 1 else ""} alone)'
                      + (f'  - {note}' if note else ''))
@@ -134,7 +134,7 @@ def report(design, csv_path, job=''):
                 w.writerow([f'Cost estimate{" - " + job if job else ""}', 'CAD before tax'])
                 w.writerow(['Item', 'Qty', 'Unit', 'Price', 'Cabinet share', 'To buy alone', 'Cost alone', 'Note'])
                 for label, n, share, whole, price, c_share, c_alone, note in sg:
-                    w.writerow([f'Sheet {label} ({n} parts)', f'{share:.2f}', 'sheet', price or '',
+                    w.writerow([f'Sheet {label} ({n} part{"s" if n != 1 else ""})', f'{share:.2f}', 'sheet', price or '',
                                 f'{c_share:.2f}', whole, f'{c_alone:.2f}', note])
                 for qty, item, pack, price, c_share, packs, c_alone, note in hw:
                     w.writerow([item, f'{qty:g}', f'pack of {pack}' if pack > 1 else 'each',
