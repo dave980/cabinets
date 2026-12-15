@@ -2,7 +2,12 @@
 
 Fusion scripts for garage cabinets. Each script is in its own folder, the way Fusion expects.
 
-**Toolbar buttons (recommended):** install the `CabinetTools` add-in once. In Fusion press **Shift+S** (Scripts and Add-Ins), go to the **Add-Ins** tab, click **"+"**, and link the `CabinetTools` folder in this repo. Tick **Run on Startup** and click **Run**. A **Cabinets** panel appears on the Design workspace's **Solid** tab with buttons for **Base Cabinet**, **Upper Cabinet**, **Corner Cabinet**, **Sink Cabinet** and **Door / Drawer Front**. The buttons run the scripts straight from this repo, so a `git pull` updates them. Keep `CabinetTools` inside the repo, next to the script folders.
+**Toolbar buttons (recommended):** install the `CabinetTools` add-in once. In Fusion press **Shift+S** (Scripts and Add-Ins), go to the **Add-Ins** tab, click **"+"**, and link the `CabinetTools` folder in this repo. Tick **Run on Startup** and click **Run**. A **Cabinets** panel appears on the Design workspace's **Solid** tab with two buttons:
+
+- **Build Cabinet** opens one dialog for every cabinet. Pick the type at the top: base cabinet, tool chest, sink base, upper, blind corner, L-shaped corner, diagonal corner, or doors / drawer fronts on their own. The list below shows only the settings that type uses, filled in with its standard sizes, and a red note at the bottom says what is wrong if **Build** is greyed out. Sizes are in inches; type `600 mm` to enter millimetres. The dialog remembers your last settings. Code: `CabinetTools/cabinet_front.py`; `build({...})` in it builds without the dialog.
+- **Export for CNC** lays the open cabinet out on sheets for VCarve.
+
+The dialog and the builders load straight from this repo, so a `git pull` updates them. After a change to `CabinetTools.py` itself, stop and run the add-in once (Shift+S, Add-Ins tab). Each builder script can still be run on its own from Scripts and Add-Ins; it then asks its questions one at a time. Keep `CabinetTools` inside the repo, next to the script folders.
 
 **Or run a script directly:** **Shift+S → Scripts tab → "+" → Link an existing script**, choose the script's folder, then **Run**.
 
