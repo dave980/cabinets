@@ -272,6 +272,31 @@ class App(tk.Tk):
                         value='rip').pack(side='left')
         ttk.Radiobutton(row, text='Full-width sheet, one file per bit', variable=self.mode,
                         value='full').pack(side='left', padx=10)
+        gf = ttk.LabelFrame(bt, text='G-code for the router (no VCarve)', padding=6)
+        gf.pack(fill='x', pady=(6, 0))
+        self.gc_on = tk.BooleanVar(value=True)
+        self.gc_map = tk.BooleanVar(value=True)
+        self.gc_csk = tk.BooleanVar(value=True)
+        self.gc_pin = tk.StringVar(value='insert R (X -25.8)')
+        self.gc_tabs = tk.StringVar(value='small parts')
+        self.gc_meas = tk.StringVar(value='')
+        ttk.Checkbutton(gf, text='Write finished tile files (.nc) with the DXFs', variable=self.gc_on).grid(
+            row=0, column=0, columnspan=2, sticky='w')
+        ttk.Checkbutton(gf, text='Height-map depths: through cuts end 0.5 mm into the spoilboard',
+                        variable=self.gc_map).grid(row=1, column=0, columnspan=2, sticky='w')
+        ttk.Checkbutton(gf, text='Countersinks with T5 (Freud 90 deg V)', variable=self.gc_csk).grid(
+            row=2, column=0, columnspan=2, sticky='w')
+        ttk.Label(gf, text='Tiling pin for hole H').grid(row=3, column=0, sticky='w')
+        ttk.Combobox(gf, textvariable=self.gc_pin, state='readonly', width=22,
+                     values=['insert R (X -25.8)', 'hole R2 (X -690)']).grid(row=3, column=1, sticky='w')
+        ttk.Label(gf, text='Holding tabs').grid(row=4, column=0, sticky='w')
+        ttk.Combobox(gf, textvariable=self.gc_tabs, state='readonly', width=22,
+                     values=['small parts', 'all parts', 'none']).grid(row=4, column=1, sticky='w')
+        ttk.Label(gf, text='Measured sheet thickness, mm').grid(row=5, column=0, sticky='w')
+        ttk.Entry(gf, textvariable=self.gc_meas, width=30).grid(row=5, column=1, sticky='w')
+        ttk.Label(gf, text='e.g. 19.0=18.4, 15.9=15.6 (nominal from the file name = measured). '
+                  'Blank uses the thickness the cabinet was built with.', foreground='#666').grid(
+            row=6, column=0, columnspan=2, sticky='w')
         row2 = ttk.Frame(bt)
         row2.pack(fill='x', pady=6)
         ttk.Button(row2, text='Export selected for CNC', command=self.export_selected).pack(side='left')
@@ -429,7 +454,7 @@ class App(tk.Tk):
         try:
             self.configure(cursor='watch')
             self.update()
-            folder, msg = A.export(builts, self.mode.get())
+            folder, msg = A.export(builts, self.mode.get(), gcode=self._gcode())
         except Exception:
             messagebox.showerror('Cabinet Builder', 'The export stopped with an error:\n\n' + traceback.format_exc())
             return
@@ -443,6 +468,22 @@ class App(tk.Tk):
                 os.startfile(folder)
             except Exception:
                 pass
+
+    def _gcode(self):
+        if not self.gc_on.get():
+            return None
+        meas = {}
+        for item in self.gc_meas.get().replace(';', ',').split(','):
+            if '=' in item:
+                a, b = item.split('=', 1)
+                try:
+                    meas[round(float(a), 1)] = float(b)
+                except ValueError:
+                    raise ValueError(f'Measured thickness: cannot read "{item.strip()}". Use 19.0=18.4')
+        return dict(heightmap=self.gc_map.get(), csk=self.gc_csk.get(),
+                    hx=-25.8 if self.gc_pin.get().startswith('insert') else -690.0,
+                    tabs={'small parts': 'small', 'all parts': 'all', 'none': 'none'}[self.gc_tabs.get()],
+                    thick=meas)
 
     def export_current(self):
         self._export([self.current] if self.current else [])

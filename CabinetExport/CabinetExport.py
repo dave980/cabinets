@@ -480,6 +480,7 @@ def open_designs(app):
 
 
 ALL_OPEN = None             # True = every open design, False = active only, None = ask if more than one
+GCODE = None                # None = DXFs only; a dict (see export) = also write G-code (asked when PROMPT)
 
 
 def run(_context: str):
@@ -529,10 +530,20 @@ def run(_context: str):
     if sheet_w > L.BED_U:
         ui.messageBox(f'{sheet_w:.0f} mm is wider than the bed (1220 mm).', TITLE)
         return
+    gcode = GCODE
+    if PROMPT:
+        r = ui.messageBox('Also write finished G-code for the router (no VCarve)?\n\n'
+                          'Tile files with height-map depths, hole H for insert R, countersinks with T5, tabs on '
+                          'small parts. Every file is checked against the machine rules.',
+                          TITLE, adsk.core.MessageBoxButtonTypes.YesNoCancelButtonType,
+                          adsk.core.MessageBoxIconTypes.QuestionIconType)
+        if r == adsk.core.DialogResults.DialogCancel:
+            return
+        gcode = {} if r == adsk.core.DialogResults.DialogYes else None
     stem = _safe(job_name(design) or design.parentDocument.name) if len(designs) == 1 else f'Batch of {len(designs)}'
     out = OUT_DIR or os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet CNC',
                                   f'{stem} {datetime.datetime.now():%Y-%m-%d %H%M}')
-    folder, msg = export(designs, mode, sheet_w, sheet_l, out)
+    folder, msg = export(designs, mode, sheet_w, sheet_l, out, gcode)
     print(msg)
     if PROMPT:
         ui.messageBox(msg + (f'\n\nFiles in:\n{folder}' if folder else ''), TITLE)

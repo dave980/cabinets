@@ -34,6 +34,33 @@ python.org or Microsoft Store Python, or the copy inside Fusion, which the .bat 
 
 From a command line: `python Standalone/cabinet_app.py base width=24 sections="6, 6, door" job=G-101`.
 
+### G-code without VCarve
+
+Export (from the window's Batch tab, or Export for CNC in Fusion) can also write finished tile files for the
+router, made straight from the sheet layout by `CabinetExport/cnc_gcode.py`. It follows the machine reference
+and bit catalogue in dave980/cnc-control-files:
+
+- Three tiles per sheet at 813 mm pitch, Y shifted per tile; hole H (10.45, sheet + 1.5 deep) at the end of
+  tiles 1 and 2, for insert R (X -25.8) or hole R2 (X -690).
+- Height-map depths from `CabinetExport/data/spoilboard_heightmap.csv` (copy of the 2026-12-05 probe in
+  dave980/morbic12_build): blind cuts follow the local sheet top, through cuts end 0.5 mm into the spoilboard,
+  0.3 mm within 15 mm of insert R. Z0 = sheet top touched off at machine X -400 Y -575 on tile 1.
+- Bits: T2 1/8 downcut for small holes (pecked, or helix for 5 mm), T5 Freud V for countersinks, T1 1/4 downcut
+  for big holes, hinge cups, pockets and outlines (climb, 3 mm passes), T4 compression for melamine outlines.
+  Holes programmed 0.2 mm big. Tabs 2 mm high on small parts.
+- Tool changer mode: one file per tile with `M6 Tn`, first move XY after each change. Full-width mode: one file
+  per bit per tile, no M6.
+- Flip runs get their own file (Z0 on the part top, no height map). A face-down pocket that would run out at
+  the fence or end stop is not written; it is listed as hand work.
+- Every file is checked: the check_gcode.py rules, travel limits, the fence and the end stop.
+
+`Standalone/tests/verify_gcode.py EXPORT_FOLDER` simulates every file on a 0.5 mm grid and checks it against
+the DXF: every outline cut through (tabs aside), every hole, countersink and pocket cut to depth, nothing
+deeper anywhere inside a part. All cabinet types pass, in both modes.
+
+Before the first real sheet: dry-run each file with `$C`, then air-cut (Z0 set 25 mm above the sheet).
+Measure the sheet and enter its real thickness.
+
 ## BaseCabinetBuilder
 
 Builds a parametric base cabinet with any mix of drawers and door sections.

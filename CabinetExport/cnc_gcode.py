@@ -328,19 +328,72 @@ def csk_runs(cx, cy, dia):
     return [Run([(cx, cy, dia / 2)])]
 
 
+def rect_pieces(ring, r):
+    """Rectangles covering a square-cornered pocket outline. Where two pieces meet
+    inside the pocket each is stretched r over the join, so the bit leaves no ridge.
+    None if the outline has a sloping side."""
+    n = len(ring)
+    for i in range(n):
+        (x1, y1), (x2, y2) = ring[i - 1], ring[i]
+        if abs(x1 - x2) > 1e-6 and abs(y1 - y2) > 1e-6:
+            return None
+    xs = sorted({round(p[0], 6) for p in ring})
+    ys = sorted({round(p[1], 6) for p in ring})
+    from math import isclose
+
+    def inside(x, y):
+        c = False
+        for i in range(n):
+            (xa, ya), (xb, yb) = ring[i - 1], ring[i]
+            if (ya > y) != (yb > y) and x < xa + (y - ya) * (xb - xa) / (yb - ya):
+                c = not c
+        return c
+    if len(xs) == 2 and len(ys) == 2:
+        return [(xs[0], ys[0], xs[1], ys[1])]
+    cells = []
+    for j in range(len(ys) - 1):
+        run = None
+        for i in range(len(xs) - 1):
+            if inside((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2):
+                run = (run[0], xs[i + 1]) if run else (xs[i], xs[i + 1])
+            elif run:
+                cells.append((run[0], ys[j], run[1], ys[j + 1]))
+                run = None
+        if run:
+            cells.append((run[0], ys[j], run[1], ys[j + 1]))
+    out = []
+    eps = 1e-3
+    for x0, y0, x1, y1 in cells:      # stretch over joins with the rest of the pocket
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        if inside(mx, y0 - eps):
+            y0 -= r
+        if inside(mx, y1 + eps):
+            y1 += r
+        if inside(x0 - eps, my):
+            x0 -= r
+        if inside(x1 + eps, my):
+            x1 += r
+        out.append((x0, y0, x1, y1))
+    return out
+
+
 # ---------------------------------------------------------------- a sheet's operations
 def sheet_ops(placements, thick, material, features='up', tabs='small', seam_ok=None, csk=True):
     """Operations for one sheet run, in cutting order."""
     small, big, csks, pockets, outlines = [], [], [], [], []
+    problems = []
     for pl in placements:
         p = pl.part
         tag = p.name
         for f in (p.up if features == 'up' else p.down):
             if f.kind == 'pocket':
                 pts = [pl.to_sheet(x, y) for x, y, _ in f.poly]
-                xs, ys = [-u for u, v in pts], [-v for u, v in pts]
-                rect = (min(xs), min(ys), max(xs), max(ys))
-                pockets.append((rect, f.depth, tag))
+                ring = [(-u, -v) for u, v in pts]
+                rects = rect_pieces(ring, TOOLS[1]['dia'] / 2)
+                if rects is None:
+                    problems.append(f'{tag}: a pocket that is not square-cornered - cut it by hand')
+                for rect in rects or []:
+                    pockets.append((rect, f.depth, tag))
             else:
                 u, v = pl.to_sheet(f.x, f.y)
                 x, y = -u, -v
@@ -379,6 +432,8 @@ def sheet_ops(placements, thick, material, features='up', tabs='small', seam_ok=
         if tabs == 'all' or (tabs == 'small' and short < 300):
             n = 2 if short < 150 else 4
         ops.append(profile_op(out_tool, ring, thick, f'OUTLINE {tag}', n, seam_ok))
+    for pr in problems:
+        ops.append(Op(None, pr, []))
     return ops
 
 
@@ -507,6 +562,8 @@ def _comment(text):
 
 def write_files(ops, out_dir, stem, thick, material, mode, writer, label, single=False, sheet_note=''):
     """Write the tile files (or one file for a flip run). Returns [(path, report)]."""
+    notes = [op.label for op in ops if op.tool is None]
+    ops = [op for op in ops if op.tool is not None]
     tools_used = []
     for op in ops:
         if op.tool not in tools_used:
@@ -574,7 +631,7 @@ def write_files(ops, out_dir, stem, thick, material, mode, writer, label, single
             text = '\n'.join(head + body)
             with open(path, 'w', newline='\n') as f:
                 f.write(text)
-            problems = lint(text) + bounds(text, writer, k, single)
+            problems = notes + lint(text) + bounds(text, writer, k, single)
             results.append((path, problems))
     return results
 
