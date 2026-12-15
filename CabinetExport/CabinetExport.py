@@ -253,6 +253,17 @@ def read_design(design, prefix=''):
 
 # ---------------------------------------------------------------- writing
 
+def job_name(design):
+    """The job number or name the Build Cabinet dialog put on the design, or ''."""
+    a = design.attributes.itemByName('CabinetTools', 'job')
+    return a.value if a else ''
+
+
+def _label(design):
+    job = job_name(design)
+    return f'{job} ({design.parentDocument.name})' if job else design.parentDocument.name
+
+
 def _safe(s):
     return ''.join(ch if ch.isalnum() or ch in ' ._-' else '_' for ch in s).strip()
 
@@ -274,7 +285,7 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
         ps, ns = read_design(design, f'{label} ' if label else '')
         parts += ps
         notes += ns
-        cabinets.append(f'  {label} = {design.parentDocument.name} ({len(ps)} parts)' if label else '')
+        cabinets.append(f'  {label} = {_label(design)} ({len(ps)} parts)' if label else '')
     if not parts:
         return None, 'No flat panels found in this design.'
     os.makedirs(out_dir, exist_ok=True)
@@ -322,7 +333,7 @@ def export(designs, mode, sheet_w, sheet_l, out_dir):
         head = [f'Export for CNC - {len(designs)} cabinets on shared sheets'] + cabinets + \
             ['  (part names start with the cabinet letter)']
     else:
-        head = [f'Export for CNC - {designs[0][1].parentDocument.name}']
+        head = [f'Export for CNC - {_label(designs[0][1])}']
     summary = head + [f'{datetime.datetime.now():%Y-%m-%d %H:%M}', '',
                       f'Mode: {mode_txt}', f'Sheet: {sheet_w:.0f} x {sheet_l:.0f} mm', ''] + lines + [
         f'Sheets to buy: {total_sheets}',
@@ -372,7 +383,7 @@ def run(_context: str):
     batch = ALL_OPEN
     if len(designs) > 1 and batch is None:
         if PROMPT:
-            names = '\n'.join(f'  {d.parentDocument.name}' for d in designs)
+            names = '\n'.join(f'  {_label(d)}' for d in designs)
             r = ui.messageBox(f'{len(designs)} designs are open:\n{names}\n\nPut all of them on the same sheets?\n\n'
                               'Yes = all open designs together (fewer sheets).\nNo = only the active design.',
                               TITLE, adsk.core.MessageBoxButtonTypes.YesNoCancelButtonType,
@@ -408,7 +419,7 @@ def run(_context: str):
     if sheet_w > L.BED_U:
         ui.messageBox(f'{sheet_w:.0f} mm is wider than the bed (1220 mm).', TITLE)
         return
-    stem = _safe(design.parentDocument.name) if len(designs) == 1 else f'Batch of {len(designs)}'
+    stem = _safe(job_name(design) or design.parentDocument.name) if len(designs) == 1 else f'Batch of {len(designs)}'
     out = OUT_DIR or os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet CNC',
                                   f'{stem} {datetime.datetime.now():%Y-%m-%d %H%M}')
     folder, msg = export(designs, mode, sheet_w, sheet_l, out)

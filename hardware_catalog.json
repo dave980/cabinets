@@ -4,95 +4,125 @@
         "item": "Confirmat screw, 7 x 50 mm, flat head, #3 Pozi",
         "code": "Rockler 61591",
         "supplier": "Rockler (ships to Canada); also Wurth 3670000022961 (box of 100)",
-        "pack": 50
+        "pack": 50,
+        "price": 25.0,
+        "price_note": "estimate: Rockler US $17.99 a pack of 50, about $25 CAD"
     },
     "slide_pair": {
         "item": "Drawer slides, side mount, 3-fold ball bearing, full extension, soft close, 20\", 100 lb (pair)",
         "code": "FCOUMY 20\" soft-close slides, black, 6 pairs per pack (Amazon.ca, about $69.99 = $11.67 a pair)",
         "supplier": "Amazon.ca",
         "pack": 6,
-        "check": "Maker's spec: 45 mm tall, 12 mm thick, 500 mm long, 960 mm fully open. The scripts leave 1/2\" (12.7 mm) a side, the usual figure for these slides. Cheaper option without soft close: VEVOR 20\" full extension, 10 pairs for about $88.90 ($8.89 a pair, silver; the listing says soft-close but they are not). Screw holes measured on the FCOUMY slides: cabinet member 7, 35, 100, 195, 260, 440 mm from the front; drawer member 27, 37, 53, 220, 230, 245, 395 mm (round holes 27, 230, 395). The scripts drill 35, 260 and 440 in the carcass and 27, 230 and 395 in the drawer box. Other brands (VEVOR chart) differ - re-measure before using them."
+        "check": "Maker's spec: 45 mm tall, 12 mm thick, 500 mm long, 960 mm fully open. The scripts leave 1/2\" (12.7 mm) a side, the usual figure for these slides. Cheaper option without soft close: VEVOR 20\" full extension, 10 pairs for about $88.90 ($8.89 a pair, silver; the listing says soft-close but they are not). Screw holes measured on the FCOUMY slides: cabinet member 7, 35, 100, 195, 260, 440 mm from the front; drawer member 27, 37, 53, 220, 230, 245, 395 mm (round holes 27, 230, 395). The scripts drill 35, 260 and 440 in the carcass and 27, 230 and 395 in the drawer box. Other brands (VEVOR chart) differ - re-measure before using them.",
+        "price": 69.99,
+        "price_note": "Amazon.ca 2026-12-14, 6 pairs"
     },
     "slide_screw": {
         "item": "#6 x 1/2\" or 5/8\" pan-head screws for drawer slides",
         "code": "included with the slides (check the bag)",
         "supplier": "comes with the slides",
-        "pack": 0
+        "pack": 0,
+        "price": 0,
+        "price_note": "included with the slides"
     },
     "hinge": {
         "item": "Blum CLIP top BLUMOTION 110 deg hinge, full overlay, soft close, screw-on",
         "code": "Blum 71B3550",
         "supplier": "Richelieu, Lee Valley, cabinetparts.com",
         "pack": 1,
-        "check": "Cheaper option: generic 35 mm full-overlay soft-close clip-on hinges with plates, sold in 10-packs (Richelieu APCS34100040 at RONA, Amazon). They use the same 35 mm cup, 37 mm plate setback and 32 mm plate holes; check the cup-to-door-edge distance against HingeCupInset (22.5 mm) before drilling doors. If you use them, the 175H9100 plates are not needed - they come with plates."
+        "check": "Cheaper option: generic 35 mm full-overlay soft-close clip-on hinges with plates, sold in 10-packs (Richelieu APCS34100040 at RONA, Amazon). They use the same 35 mm cup, 37 mm plate setback and 32 mm plate holes; check the cup-to-door-edge distance against HingeCupInset (22.5 mm) before drilling doors. If you use them, the 175H9100 plates are not needed - they come with plates.",
+        "price": 15.75,
+        "price_note": "RONA 2026-12-14: Blum soft-close $31.49 a pair. Generic soft-close about $7.76 each (10 for $77.59)"
     },
     "hinge_plate": {
         "item": "Blum CLIP mounting plate, 0 mm, 2-piece, for Euro screws (5 mm holes)",
         "code": "Blum 175H9100",
         "supplier": "Richelieu, cabinetparts.com",
         "pack": 1,
-        "check": "Wood-screw version is 175H7100 - use it if you set HingePlateHoleDia to 1/8\"."
+        "check": "Wood-screw version is 175H7100 - use it if you set HingePlateHoleDia to 1/8\".",
+        "price": 3.0,
+        "price_note": "estimate, about $3 each in Canada"
     },
     "plate_screw_euro": {
         "item": "Euro / system screw, 6.3 x 13 mm, for 5 mm holes",
         "code": "Lee Valley 01Z9003 (Blum equivalent 661.1300)",
         "supplier": "Lee Valley",
-        "pack": 100
+        "pack": 100,
+        "price": 10.0,
+        "price_note": "estimate"
     },
     "plate_screw_wood": {
         "item": "#6 x 5/8\" flat-head hinge screw",
         "code": "Hafele 015.55.648",
         "supplier": "Richelieu, cabinetparts.com",
-        "pack": 1000
+        "pack": 1000,
+        "price": 15.0,
+        "price_note": "estimate"
     },
     "cup_screw": {
         "item": "Chipboard screw 3.5 x 15 mm (or #6 x 5/8\") for hinge cups",
         "code": "Blum 609.1500",
         "supplier": "Richelieu, Lee Valley",
-        "pack": 0
+        "pack": 0,
+        "price": 0,
+        "price_note": "usually included with the hinges"
     },
     "shelf_pin": {
         "item": "Shelf support pin, 5 mm, steel",
         "code": "Lee Valley 00S1045",
         "supplier": "Lee Valley",
-        "pack": 50
+        "pack": 50,
+        "price": 7.2,
+        "price_note": "Lee Valley 2026-12-14"
     },
     "pull": {
         "item": "Pull, 5\" T-bar, 3\" (76 mm) centres, matte black",
         "code": "Ravinte 5\" length / 3\" hole centre, matte black, 30 pack (Amazon.ca, $26.99 on sale, list $38.99 = $0.90 each)",
         "supplier": "Amazon.ca",
         "pack": 30,
-        "check": "DoorBuilder drills two 3/16\" through holes at 3\" (76.2 mm) centres. The bar is 5\" long, 1/2\" thick and stands 1-1/4\" off the front. Use the screws in the box; if they are too short to go through a 3/4\" front, buy longer ones to match their thread."
+        "check": "DoorBuilder drills two 3/16\" through holes at 3\" (76.2 mm) centres. The bar is 5\" long, 1/2\" thick and stands 1-1/4\" off the front. Use the screws in the box; if they are too short to go through a 3/4\" front, buy longer ones to match their thread.",
+        "price": 26.99,
+        "price_note": "Amazon.ca 2026-12-14, on sale (list $38.99)"
     },
     "pull_screw": {
         "item": "#8-32 machine screw for pulls",
         "code": "usually included with pulls",
         "supplier": "",
-        "pack": 0
+        "pack": 0,
+        "price": 0,
+        "price_note": "included with the pulls"
     },
     "top_screw": {
         "item": "#8 wood screw (length per list)",
         "code": "generic",
         "supplier": "any hardware store",
-        "pack": 100
+        "pack": 100,
+        "price": 9.0,
+        "price_note": "estimate"
     },
     "wall_screw": {
         "item": "Cabinet screw, #10 x 3\" (washer head)",
         "code": "GRK CAB or similar",
         "supplier": "Home Depot Canada, RONA",
-        "pack": 50
+        "pack": 50,
+        "price": 25.0,
+        "price_note": "estimate"
     },
     "false_clip": {
         "item": "False-front clip (or #8 x 1-1/4\" screws through a cleat)",
         "code": "generic",
         "supplier": "Richelieu, Lee Valley",
-        "pack": 1
+        "pack": 1,
+        "price": 1.0,
+        "price_note": "estimate"
     },
     "back_fastener": {
         "item": "#6 x 1\" screws or 1\" brad nails, back panel",
         "code": "generic",
         "supplier": "any hardware store",
-        "pack": 100
+        "pack": 100,
+        "price": 8.0,
+        "price_note": "estimate"
     },
     "_tools": {
         "confirmat_drill": "Snappy MS-7050 7 x 50 mm confirmat step drill (only if drilling by hand - the CNC/scripts drill the holes)",
@@ -103,48 +133,91 @@
         "code": "match your stapler (crown and gauge)",
         "supplier": "any hardware store",
         "pack": 1000,
-        "check": "Back panel: into the side rabbets and the edges and rails behind it."
+        "check": "Back panel: into the side rabbets and the edges and rails behind it.",
+        "price": 10.0,
+        "price_note": "estimate"
     },
     "box_staple": {
         "item": "Staples, 1-1/4\" long, for the air stapler, plus wood glue",
         "code": "match your stapler (crown and gauge)",
         "supplier": "any hardware store",
         "pack": 1000,
-        "check": "Drawer boxes: through the sides into the ends of the front and back. Keep staples clear of the bottom groove."
+        "check": "Drawer boxes: through the sides into the ends of the front and back. Keep staples clear of the bottom groove.",
+        "price": 10.0,
+        "price_note": "estimate"
     },
     "slide_pair_heavy": {
         "item": "Heavy-duty drawer slides, side mount, full extension, 200 lb, 20\" (pair)",
         "code": "Lee Valley 02K3220 (20\", 200 lb); or Knape & Vogt 8820 / 8815",
         "supplier": "Lee Valley, cabinetparts.com",
         "pack": 1,
-        "check": "200 lb slides need 3/4\" side clearance and are 53 mm (2.09\") tall, which the scripts use when SLIDES = heavy. When they arrive, measure the screw hole positions on the cabinet member and the drawer member and match the DrawerSlide...Hole parameters."
+        "check": "200 lb slides need 3/4\" side clearance and are 53 mm (2.09\") tall, which the scripts use when SLIDES = heavy. When they arrive, measure the screw hole positions on the cabinet member and the drawer member and match the DrawerSlide...Hole parameters.",
+        "price": 52.6,
+        "price_note": "Lee Valley 2026-12-14, 20\" pair ($44.65 each for 5 or more)"
     },
     "slide_screw_heavy": {
         "item": "#8 x 5/8\" flat-head screws for heavy-duty slides",
         "code": "generic",
         "supplier": "any hardware store",
         "pack": 100,
-        "check": "Knape & Vogt recommend #8 or #10 x 5/8\" flathead for their heavy-duty slides."
+        "check": "Knape & Vogt recommend #8 or #10 x 5/8\" flathead for their heavy-duty slides.",
+        "price": 9.0,
+        "price_note": "estimate"
     },
     "edge_band": {
         "item": "Iron-on melamine edge banding, white, 13/16\" x 50 ft roll",
         "code": "Bennett or Cedan pre-glued white melamine, 13/16\" x 50'",
         "supplier": "Kent, RONA, Home Hardware (250 ft rolls too)",
         "pack": 50,
-        "check": "Iron on, then trim flush with an edge trimmer and ease the corners with a file or sanding block."
+        "check": "Iron on, then trim flush with an edge trimmer and ease the corners with a file or sanding block.",
+        "price": 14.39,
+        "price_note": "2026-12-14, 50 ft roll"
     },
     "slide_screw_euro": {
         "item": "Euro screws, 6.3 x 13 mm, pan head",
         "code": "Lee Valley 01Z9003 or Blum 661.1300",
         "supplier": "Lee Valley, Richelieu",
         "pack": 100,
-        "check": "For the slides into melamine. Check the heads sit flat in the slide's holes; if not, use #8 x 5/8\" pan-head screws into the 5 mm holes."
+        "check": "For the slides into melamine. Check the heads sit flat in the slide's holes; if not, use #8 x 5/8\" pan-head screws into the 5 mm holes.",
+        "price": 10.0,
+        "price_note": "estimate"
     },
     "lazy_susan": {
         "item": "Full-round lazy susan, 2 shelves, adjustable pole",
         "code": "Rev-A-Shelf 6472 series or similar, in the diameter listed",
         "supplier": "Lee Valley, Richelieu, Home Depot, Amazon",
         "pack": 1,
-        "check": "Check the pole adjusts to the inside height (bottom panel to top panel) and that the trays will go in through the door openings before you buy."
-    }
+        "check": "Check the pole adjusts to the inside height (bottom panel to top panel) and that the trays will go in through the door openings before you buy.",
+        "price": 200.0,
+        "price_note": "estimate, Rev-A-Shelf full-round 2-shelf sets vary a lot by size"
+    },
+    "_prices": "\"price\" is CAD before tax for one pack (pack = 1: one item; pack = 0: included with something else). Edit them here; the Build Cabinet cost uses them.",
+    "_sheets": {
+        "_about": "Price per 4 x 8 sheet, CAD before tax. Key: material then nominal thickness. A part is matched to the nearest nominal thickness.",
+        "plywood 3/4": {
+            "price": 85.0,
+            "note": "birch, RONA / Kent 2026-12-14: $80 to $90"
+        },
+        "plywood 5/8": {
+            "price": 78.0,
+            "note": "birch, estimate"
+        },
+        "plywood 1/2": {
+            "price": 72.99,
+            "note": "birch, RONA 2026-12-14"
+        },
+        "plywood 1/4": {
+            "price": 54.59,
+            "note": "birch, RONA 2026-12-14 (hardboard is about $45 a 4x8 as two 4x4s at $22.69)"
+        },
+        "melamine 3/4": {
+            "price": 68.99,
+            "note": "white, Kent 2026-12-14"
+        },
+        "melamine 5/8": {
+            "price": 60.0,
+            "note": "estimate"
+        }
+    },
+    "_hst": 0.13
 }

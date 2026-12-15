@@ -282,16 +282,17 @@ def hardware_list(title, rows):
         c = catalog.get(r[3], {}) if len(r) > 3 else {}
         pack = c.get('pack') or 0
         packs = math.ceil(qty / pack) if pack > 1 else (qty if pack == 1 else '')
-        out.append([qty, item, c.get('code', ''), c.get('supplier', ''), pack or '', packs, note, c.get('check', '')])
+        out.append([qty, item, c.get('code', ''), c.get('supplier', ''), pack or '', packs, note, c.get('check', ''),
+                    r[3] if len(r) > 3 else ''])
     lines = []
-    for qty, item, code, sup, pack, packs, note, check in out:
+    for qty, item, code, sup, pack, packs, note, check, _key in out:
         line = f'{qty:>5}  {item}'
         if code:
             line += f'  [{code}' + (f', {packs} pack{"s" if packs != 1 else ""} of {pack}' if pack and pack > 1 else '') + ']'
         if note:
             line += f'   - {note}'
         lines.append(line)
-    checks = [f'* {item}: {check}' for qty, item, code, sup, pack, packs, note, check in out if check]
+    checks = [f'* {item}: {check}' for qty, item, code, sup, pack, packs, note, check, _key in out if check]
     text = '\n'.join(lines) + ('\n\nCHECK\n' + '\n'.join(checks) if checks else '')
     path = None
     try:
@@ -303,7 +304,8 @@ def hardware_list(title, rows):
         with open(path, 'w', newline='', encoding='utf-8') as f:
             w = csv.writer(f)
             w.writerow([title])
-            w.writerow(['Qty', 'Item', 'Part code', 'Where to buy', 'Pack size', 'Packs to order', 'Notes', 'Check'])
+            w.writerow(['Qty', 'Item', 'Part code', 'Where to buy', 'Pack size', 'Packs to order', 'Notes', 'Check',
+                        'Catalog key'])
             w.writerows(out)
     except OSError:
         path = None

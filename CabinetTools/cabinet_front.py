@@ -9,12 +9,14 @@ sizes. Sizes are in inches (type mm to convert, e.g. 600 mm).
 build(values) does the work without the dialog, so the same settings can be
 run from a script:  build({'type': 'base', 'width': 30, 'sections': '6, door'})
 """
+import csv
 import importlib.util
 import json
 import os
 import traceback
 
 import adsk.core
+import adsk.fusion
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -58,7 +60,7 @@ def standard_sizes(t, kind='base', top=True):
 
 
 DEFAULTS = dict(
-    type='base', corner_kind='base', sections='5, 6, 8, 10', slides='heavy',
+    job='', type='base', corner_kind='base', sections='5, 6, 8, 10', slides='heavy',
     openings=CHEST_LAYOUT['heavy'], heights='4.825, 5.815, 7.795, 9.775', front_kind='drawer',
     front_style='shaker', hinge='left', blind_side='left', inside='shelves', top=True, back=True,
     shelf=True, material='plywood', ply='3/4', box_ply='5/8', thin_ply='1/4', bottom_ply='1/2',
@@ -68,6 +70,8 @@ DEFAULTS = dict(
 # input id: (label, kind, types it shows for, tooltip)
 #   kind: 'len' = length in inches, 'text', 'bool', or a list of dropdown choices
 FIELDS = [
+    ('job', 'Job number or name', 'text', CABINETS + ('fronts',),
+     'Optional. Goes on the design, the parts list and cost files, and the CNC export folder.'),
     ('corner_kind', 'Base or upper', ['base', 'upper'], CORNERS, 'Corner cabinets come as a base or an upper.'),
     ('sections', 'Sections, top to bottom', 'text', ('base',),
      'Comma separated. A number is a drawer opening in inches, "door" is a door section.\n'
@@ -109,7 +113,8 @@ FIELDS = [
     ('thin_ply', 'Back and drawer bottoms', 'text', CABINETS, '1/4 ply or hardboard.'),
     ('bottom_ply', 'Drawer bottoms', 'text', ('chest',), '1/2 is stiff enough for heavy tools.'),
 ]
-GROUPS = [('g_layout', 'Layout', ['corner_kind', 'sections', 'slides', 'openings', 'front_kind', 'front_style']),
+GROUPS = [('g_job', 'Job', ['job']),
+          ('g_layout', 'Layout', ['corner_kind', 'sections', 'slides', 'openings', 'front_kind', 'front_style']),
           ('g_size', 'Size (inches)', ['width', 'wall1', 'wall2', 'door_width', 'heights', 'height', 'depth',
                                        'false_front']),
           ('g_opts', 'Options', ['top', 'back', 'shelf', 'inside', 'blind_side', 'hinge']),
@@ -177,9 +182,64 @@ def problems(v):
 
 
 def build(values):
-    """Build one cabinet from a dict of settings (missing ones take the defaults). Returns the summary."""
+    """Build one cabinet from a dict of settings (missing ones take the defaults), name it for
+    the job and add the cost estimate. Returns the summary."""
     v = dict(DEFAULTS)
     v.update(values)
+    msg = _build(v) or ''
+    return finish(v, msg)
+
+
+def finish(v, msg):
+    """Tag the new design with the job, rename the parts list for it, and add the cost."""
+    import re
+    app = adsk.core.Application.get()
+    design = adsk.fusion.Design.cast(app.activeProduct)
+    job = str(v.get('job') or '').strip()
+    hw = re.search(r'Saved to:\n(.+?\.csv)', msg)
+    hw_path = hw.group(1).strip() if hw else None
+    if job and design:
+        design.attributes.add('CabinetTools', 'job', job)
+        try:
+            design.rootComponent.name = job
+        except Exception:
+            pass
+        if hw_path and os.path.isfile(hw_path):
+            safe = re.sub(r'[^A-Za-z0-9 ._-]+', ' ', job).strip()
+            new = os.path.join(os.path.dirname(hw_path), f'{safe} - {os.path.basename(hw_path)}')
+            try:
+                with open(hw_path, newline='', encoding='utf-8') as f:
+                    rows = list(csv.reader(f))
+                if rows:
+                    rows[0] = [f'Job {job}: {rows[0][0]}'] + rows[0][1:]
+                with open(new, 'w', newline='', encoding='utf-8') as f:
+                    csv.writer(f).writerows(rows)
+                os.remove(hw_path)
+                msg = msg.replace(hw_path, new)
+                hw_path = new
+            except OSError:
+                pass
+    cost_text = ''
+    if design:
+        try:
+            cost = _load_file('cabinet_cost.py', 'front_cost')
+            cost_text, cost_path = cost.report(design, hw_path, job)
+            if cost_path:
+                cost_text += f'\n  Saved to: {cost_path}'
+        except Exception as e:
+            cost_text = f'Cost estimate failed: {e}'
+    head = f'JOB: {job}\n\n' if job else ''
+    return head + (cost_text + '\n\n' if cost_text else '') + msg
+
+
+def _load_file(fname, modname):
+    spec = importlib.util.spec_from_file_location(modname, os.path.join(HERE, fname))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _build(v):
     t = v['type']
     bad = problems(v)
     if bad:

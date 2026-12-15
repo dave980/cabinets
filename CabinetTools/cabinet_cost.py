@@ -1,0 +1,148 @@
+"""
+Cost estimate for the cabinet in the active design.
+
+Sheet goods: every flat part is read the same way the CNC export reads it,
+grouped by material and thickness, and priced two ways:
+  share  = part area / sheet area, plus WASTE for kerfs, edges and offcuts
+           (what the cabinet costs when it is one of several on shared sheets)
+  alone  = whole sheets, from the same nesting the export uses
+Hardware: from the hardware list CSV the builder saved, priced per item from the
+pack prices in hardware_catalog.json (share) and as whole packs (alone).
+
+Prices live in hardware_catalog.json ("price" on each item, "_sheets" for sheet
+goods). They are estimates in CAD before tax: edit them there.
+"""
+import csv
+import importlib.util
+import json
+import math
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+WASTE = 0.20                 # added to the area share for kerfs, edge margins and offcuts
+SHEET_W, SHEET_L = 1219.0, 2440.0
+NOMINAL = {'3/4': 19.05, '5/8': 15.875, '1/2': 12.7, '1/4': 6.35}
+
+
+def _catalog():
+    with open(os.path.join(REPO, 'hardware_catalog.json'), encoding='utf-8') as f:
+        return json.load(f)
+
+
+def _export():
+    path = os.path.join(REPO, 'CabinetExport', 'CabinetExport.py')
+    spec = importlib.util.spec_from_file_location('cost_export', path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    m.PROMPT = False
+    return m
+
+
+def nominal(mm):
+    return min(NOMINAL, key=lambda k: abs(NOMINAL[k] - mm))
+
+
+def money(x):
+    return f'${x:,.2f}'
+
+
+def sheet_goods(design, cat):
+    """[(label, parts, share sheets, whole sheets, price, share cost, alone cost, note)]"""
+    ex = _export()
+    parts, _ = ex.read_design(design)
+    sheets = cat.get('_sheets', {})
+    groups = {}
+    for p in parts:
+        mat = getattr(p, 'material', 'plywood')
+        groups.setdefault((mat, nominal(p.thick)), []).append(p)
+    out = []
+    for (mat, nom), group in sorted(groups.items(), key=lambda g: -NOMINAL[g[0][1]]):
+        area = sum(p.area() for p in group)
+        share = area / (SHEET_W * SHEET_L) * (1 + WASTE)
+        try:
+            _, whole, _ = ex.L.layout(group, ex.RIP_WIDTH if ex.MODE == 'rip' else ex.FULL_WIDTH, ex.SHEET_LENGTH)
+        except Exception:
+            whole = math.ceil(share)
+        entry = sheets.get(f'{mat} {nom}') or sheets.get(f'plywood {nom}') or {}
+        price = entry.get('price')
+        note = '' if entry.get('price') is not None else 'no price in hardware_catalog.json'
+        out.append((f'{nom}" {mat}', len(group), share, whole, price,
+                    share * price if price else 0.0, whole * price if price else 0.0, note))
+    return out
+
+
+def hardware(csv_path, cat):
+    """[(qty, item, pack, pack price, share cost, packs, alone cost, note)] from the builder's CSV."""
+    out = []
+    if not csv_path or not os.path.isfile(csv_path):
+        return out
+    with open(csv_path, newline='', encoding='utf-8') as f:
+        rows = list(csv.reader(f))
+    if len(rows) < 2:
+        return out
+    head = rows[1]
+    ki = head.index('Catalog key') if 'Catalog key' in head else None
+    for r in rows[2:]:
+        if not r or not r[0].strip():
+            continue
+        qty = float(r[0])
+        key = r[ki] if ki is not None and ki < len(r) else ''
+        c = cat.get(key, {}) if key else {}
+        price, pack = c.get('price'), c.get('pack') or 0
+        if price is None:
+            out.append((qty, r[1], pack, None, 0.0, 0, 0.0, 'no price'))
+            continue
+        if pack == 0 or price == 0:
+            out.append((qty, r[1], pack, 0.0, 0.0, 0, 0.0, 'included'))
+            continue
+        each = price / pack if pack > 1 else price
+        packs = math.ceil(qty / pack) if pack > 1 else qty
+        out.append((qty, r[1], pack, price, qty * each, packs, packs * price, ''))
+    return out
+
+
+def report(design, csv_path, job=''):
+    """(text for the summary, path of the cost CSV or None)"""
+    cat = _catalog()
+    hst = cat.get('_hst', 0.13)
+    sg = sheet_goods(design, cat)
+    hw = hardware(csv_path, cat)
+    sg_share, sg_alone = sum(r[5] for r in sg), sum(r[6] for r in sg)
+    hw_share, hw_alone = sum(r[4] for r in hw), sum(r[6] for r in hw)
+    total, alone = sg_share + hw_share, sg_alone + hw_alone
+    lines = ['COST ESTIMATE (CAD before tax; prices in hardware_catalog.json)']
+    for label, n, share, whole, price, c_share, c_alone, note in sg:
+        lines.append(f'  {label}: {n} parts, {share:.2f} sheets of material'
+                     + (f' at {money(price)} = {money(c_share)}' if price else '')
+                     + f'  (nests on {whole} whole sheet{"s" if whole != 1 else ""} alone)'
+                     + (f'  - {note}' if note else ''))
+    lines.append(f'  Hardware: {money(hw_share)}')
+    missing = [r[1] for r in hw if r[7] == 'no price']
+    if missing:
+        lines.append('  Not priced: ' + '; '.join(missing))
+    lines += [f'  CABINET COST: {money(total)}   ({money(total * (1 + hst))} with {hst:.0%} HST)',
+              f'  Built on its own, buying whole sheets and packs: {money(alone)} '
+              f'({money(alone * (1 + hst))} with HST)',
+              f'  Material share includes {WASTE:.0%} for kerfs and offcuts.']
+    path = None
+    if csv_path:
+        path = os.path.splitext(csv_path)[0] + ' - cost.csv'
+        try:
+            with open(path, 'w', newline='', encoding='utf-8') as f:
+                w = csv.writer(f)
+                w.writerow([f'Cost estimate{" - " + job if job else ""}', 'CAD before tax'])
+                w.writerow(['Item', 'Qty', 'Unit', 'Price', 'Cabinet share', 'To buy alone', 'Cost alone', 'Note'])
+                for label, n, share, whole, price, c_share, c_alone, note in sg:
+                    w.writerow([f'Sheet {label} ({n} parts)', f'{share:.2f}', 'sheet', price or '',
+                                f'{c_share:.2f}', whole, f'{c_alone:.2f}', note])
+                for qty, item, pack, price, c_share, packs, c_alone, note in hw:
+                    w.writerow([item, f'{qty:g}', f'pack of {pack}' if pack > 1 else 'each',
+                                '' if price is None else price, f'{c_share:.2f}', packs, f'{c_alone:.2f}', note])
+                w.writerow([])
+                w.writerow(['Total', '', '', '', f'{total:.2f}', '', f'{alone:.2f}'])
+                w.writerow([f'With HST {hst:.0%}', '', '', '', f'{total * (1 + hst):.2f}', '',
+                            f'{alone * (1 + hst):.2f}'])
+        except OSError:
+            path = None
+    return '\n'.join(lines), path
