@@ -236,3 +236,18 @@ Lays the panels of the open cabinet design out on plywood sheets and writes, int
 It asks whether the tool changer stays on the bed (sheet ripped to about 1150 mm, M6 allowed) or comes off (full 1219 mm sheet, one file per bit). The layout keeps 19.1 mm between parts, keeps every hole, pocket and corner 10 mm clear of the tile seams at Y -813 and -1626 (a long straight dado or rabbet may cross a seam, like a plain edge, as long as its ends are clear), keeps hole H clear, keeps cuts away from insert R, and keeps grain-direction parts (sides, doors, fronts, backs) long way along the sheet. Rules and numbers come from `docs/machine-reference.md` and `docs/bit-catalogue.md` in dave980/cnc-control-files.
 
 Edge holes (confirmat pilots into panel edges) can't be drilled on a flatbed: clamp the joint and drill through the face hole with the 7 x 50 step drill.
+
+## Web app on the Unraid server (phone, tablet or any computer)
+
+`Standalone/server/` runs the stand-alone builder as a web page: build any cabinet, turn it in 3D,
+see the cost and parts list, keep a batch, export DXF, cut lists and G-code, download a zip, and
+send the G-code straight to the router's SD card (folder `/cabinets`). It needs nothing but Python.
+
+* Image: `ghcr.io/dave980/cabinet-builder:latest`, built by GitHub Actions on every push to main.
+* Unraid: template `Standalone/server/unraid-template.xml`. Port 8077, exports in
+  `/mnt/user/cnc/Cabinet CNC`, app data in `/mnt/user/appdata/cabinet-builder`, router `FLUIDNC=192.168.0.23`.
+* Open `http://192.168.0.194:8077` at home, or the server's Tailscale address away from home.
+  Keep it off the open internet: it has no login.
+* On an iPhone: Safari, Share, Add to Home Screen.
+* To update: push to main, wait for the image to build, then Unraid Docker tab, Check for Updates.
+* Run it without Docker: `python Standalone/server/app_server.py` (set `DATA_DIR`, `EXPORT_DIR`, `FLUIDNC`).

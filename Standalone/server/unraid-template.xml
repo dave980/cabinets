@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>cabinet-builder</Name>
+  <Repository>ghcr.io/dave980/cabinet-builder:latest</Repository>
+  <Registry>https://github.com/dave980/cabinets/pkgs/container/cabinet-builder</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/dave980/cabinets</Support>
+  <Project>https://github.com/dave980/cabinets</Project>
+  <Overview>Cabinet Builder: design garage cabinets in a browser, see the cost and parts, export DXF and G-code for the FluidNC router, and send the G-code to the router's SD card.</Overview>
+  <Category>Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8077]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/dave980/cabinets/main/Standalone/server/static/icon.png</Icon>
+  <Config Name="Web port" Target="8077" Default="8077" Mode="tcp" Description="Port for the web page" Type="Port" Display="always" Required="true" Mask="false">8077</Config>
+  <Config Name="Exports (cnc share)" Target="/exports" Default="/mnt/user/cnc/Cabinet CNC" Mode="rw" Description="Export folders with DXF, cut lists and G-code" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/cnc/Cabinet CNC</Config>
+  <Config Name="App data" Target="/data" Default="/mnt/user/appdata/cabinet-builder" Mode="rw" Description="Batch, last settings and parts lists" Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/cabinet-builder</Config>
+  <Config Name="Router address (FluidNC)" Target="FLUIDNC" Default="192.168.0.23" Mode="" Description="IP of the FluidNC router for Send to router. Blank turns it off." Type="Variable" Display="always" Required="false" Mask="false">192.168.0.23</Config>
+  <Config Name="Time zone" Target="TZ" Default="America/Toronto" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">America/Toronto</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+</Container>

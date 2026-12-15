@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cabinets">
+<meta name="theme-color" content="#2b2622">
+<link rel="apple-touch-icon" href="/static/icon.png">
+<title>Cabinet Builder</title>
+<style>
+:root{--bg:#f4f1ec;--card:#fff;--ink:#2b2622;--mute:#7a716a;--line:#e2dcd4;--acc:#b5562b;--ok:#3b7a4a;--bad:#b23a2a}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--ink);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 0;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0 0 8px;font-weight:600}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{background:none;border:0;color:#cfc6bd;padding:8px 12px;font-size:15px;border-bottom:3px solid transparent}
+nav button.on{color:#fff;border-color:var(--acc)}
+main{max-width:760px;margin:0 auto;padding:12px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:0 0 8px}
+label.f{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+label.f:first-of-type{border-top:0}
+label.f span{flex:1}
+label.f small{display:block;color:var(--mute);font-size:12px}
+input[type=text],input[inputmode],select{font-size:16px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:0;width:44%}
+input[type=checkbox]{width:22px;height:22px}
+.btn{display:inline-block;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-size:16px;font-weight:600}
+.btn.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.big{font-size:28px;font-weight:700}
+.bad{color:var(--bad)}.ok{color:var(--ok)}.mute{color:var(--mute);font-size:13px}
+pre{white-space:pre-wrap;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;margin:0;max-height:60vh;overflow:auto}
+canvas{width:100%;height:340px;background:#fbfaf8;border-radius:10px;touch-action:none;display:block}
+.item{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}.item .t{flex:1}
+.x{background:none;border:0;color:var(--bad);font-size:20px;padding:4px 8px}
+#msg{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;display:none;max-width:92%;z-index:9;white-space:pre-wrap}
+details summary{cursor:pointer;color:var(--mute);font-size:14px}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<header><h1>Cabinet Builder</h1>
+<nav><button data-s="build" class="on">Build</button><button data-s="view">3D</button><button data-s="sum">Summary</button><button data-s="batch">Batch</button><button data-s="files">Files</button></nav></header>
+<main>
+<section id="build" class="on">
+  <div class="card"><h2>Cabinet</h2>
+    <label class="f"><span>Type</span><select id="type"></select></label>
+    <div class="row" style="margin-top:6px"><button class="btn sec" id="std">Standard size</button></div>
+  </div>
+  <div id="groups"></div>
+  <div id="probs" class="card bad" style="display:none"></div>
+  <div class="row"><button class="btn" id="go">Build</button><span id="busy" class="mute"></span></div>
+</section>
+
+<section id="view">
+  <div class="card"><h2 id="vt">Nothing built yet</h2>
+    <canvas id="cv"></canvas>
+    <div class="row" style="margin-top:8px"><label class="row"><input type="checkbox" id="fronts" checked> Doors and drawer fronts</label>
+    <span class="mute">Drag to turn, pinch or wheel to zoom</span></div>
+  </div>
+</section>
+
+<section id="sum">
+  <div class="card"><h2>Cost</h2><div class="big" id="cost">-</div><div id="ovl" class="mute"></div></div>
+  <div class="card"><h2>Parts, hardware and notes</h2><pre id="summary">Build a cabinet first.</pre></div>
+</section>
+
+<section id="batch">
+  <div class="card"><h2>Cabinets in the batch</h2><div id="blist" class="mute">None yet. Each cabinet you build is added here.</div>
+    <div class="mute" id="btotal" style="margin-top:6px"></div></div>
+  <div class="card"><h2>Export for the router</h2>
+    <label class="f"><span>Sheet<small>Ripped: the ATC stays on the bed and M6 changes tools. Full: one file per bit.</small></span>
+      <select id="mode"><option value="rip">Ripped, ATC (M6)</option><option value="full">Full sheet, one file per bit</option></select></label>
+    <label class="f"><span>Write G-code (.nc)</span><input type="checkbox" id="g_on" checked></label>
+    <label class="f"><span>Use the spoilboard height map</span><input type="checkbox" id="g_hm" checked></label>
+    <label class="f"><span>Countersinks with the V-bit (T5)</span><input type="checkbox" id="g_csk" checked></label>
+    <label class="f"><span>Pin insert</span><select id="g_hx"><option value="-25.8">R (X -25.8)</option><option value="-690">R2 (X -690)</option></select></label>
+    <label class="f"><span>Tabs</span><select id="g_tabs"><option value="small">Small parts</option><option value="all">All parts</option><option value="none">None</option></select></label>
+    <label class="f"><span>Measured thickness<small>nominal=measured mm, comma separated, e.g. 19.0=18.4</small></span><input type="text" id="g_th" placeholder="19.0=18.4"></label>
+    <div class="row" style="margin-top:10px"><button class="btn" id="exp">Export ticked cabinets</button><span id="ebusy" class="mute"></span></div>
+  </div>
+</section>
+
+<section id="files">
+  <div class="card"><h2>Exports</h2><div class="mute">Saved on the server in the cnc share. Send to router copies the .nc files to the router's SD card, in /cabinets.</div></div>
+  <div id="flist"></div>
+</section>
+</main>
+<div id="msg"></div>
+<script>
+const $=s=>document.querySelector(s), el=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k=='on')for(const ev in a.on)e.addEventListener(ev,a.on[ev]);else if(k in e&&k!='list')e[k]=a[k];else e.setAttribute(k,a[k])}for(const x of c)e.append(x);return e};
+let S, cur=null, inputs={};
+const api=async(p,body,method)=>{const r=await fetch(p,body!==undefined?{method:method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{method:method||'GET'});const j=await r.json().catch(()=>({error:'Server error '+r.status}));if(!r.ok||j.error)throw new Error(j.error||r.status);return j};
+const toast=(t,ms=3500)=>{const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(m._t);m._t=setTimeout(()=>m.style.display='none',ms)};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
+function show(s){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s==s));document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id==s));if(s=='view')draw();if(s=='batch')loadBatch();if(s=='files')loadFiles();scrollTo(0,0)}
+function parseLen(t){t=String(t).trim().replace(/["”]|in$/g,'').trim();let m=t.match(/^(\d+(?:\.\d+)?)?\s*(?:(\d+)\/(\d+))?$/);if(!t||!m||(!m[1]&&!m[2]))return NaN;return (m[1]?+m[1]:0)+(m[2]?m[2]/m[3]:0)}
+function fmt(v){if(typeof v!='number')return v;const w=Math.floor(v+1e-9),f=v-w;for(const d of[2,4,8,16]){const n=Math.round(f*d);if(Math.abs(f*d-n)<1e-6&&n){const g=(a,b)=>b?g(b,a%b):a,k=g(n,d);return (w?w+' ':'')+(n/k)+'/'+(d/k)}}return String(+v.toFixed(3))}
+function values(){const v={type:$('#type').value};for(const f of S.fields){const i=inputs[f.id];if(!i||i._hidden)continue;if(f.kind=='bool')v[f.id]=i.checked;else if(f.kind=='len')v[f.id]=parseLen(i.value);else v[f.id]=i.value}return v}
+function vis(){const t=$('#type').value;for(const g of S.groups){let any=false;for(const id of g[2]){const f=S.fields.find(x=>x.id==id),on=f.types.includes(t);inputs[id]._hidden=!on;inputs[id]._row.style.display=on?'':'none';any=any||on}$('#'+g[0]).style.display=any?'':'none'}
+  if(t=='fronts'){const fs=inputs.front_style;}check()}
+let ct;function check(){clearTimeout(ct);ct=setTimeout(async()=>{const v=values();const bad=Object.entries(v).filter(([k,x])=>typeof x=='number'&&isNaN(x)).map(([k])=>S.fields.find(f=>f.id==k).label+': not a length');let p=bad;if(!bad.length){try{p=(await api('/api/check',v)).problems}catch(e){p=[e.message]}}$('#probs').style.display=p.length?'':'none';$('#probs').textContent=p.join('\n');$('#go').disabled=!!p.length},250)}
+function setVals(v){for(const k in v){const i=inputs[k];if(!i)continue;if(i.type=='checkbox')i.checked=!!v[k];else i.value=typeof v[k]=='number'?fmt(v[k]):v[k]}}
+async function init(){S=await api('/api/schema');
+  for(const[k,l]of S.types)$('#type').append(el('option',{value:k,textContent:l}));
+  for(const g of S.groups){const c=el('div',{className:'card',id:g[0]},el('h2',{textContent:g[1]}));
+    for(const id of g[2]){const f=S.fields.find(x=>x.id==id);let i;
+      if(Array.isArray(f.kind)){i=el('select');for(const o of f.kind)i.append(el('option',{value:o,textContent:o}))}
+      else if(f.kind=='bool')i=el('input',{type:'checkbox'});
+      else i=el('input',{type:'text'});if(f.kind=='len')i.setAttribute('inputmode','decimal');
+      i.addEventListener('input',check);i.addEventListener('change',check);
+      const sp=el('span',{textContent:f.label});if(f.tip)sp.append(el('small',{innerHTML:f.tip.replace(/\n/g,'<br>')}));
+      const row=el('label',{className:'f'},sp,i);i._row=row;inputs[id]=i;c.append(row)}
+    $('#groups').append(c)}
+  inputs.slides.addEventListener('change',()=>{inputs.openings.value=S.chest_layout[inputs.slides.value]});
+  const last=S.last||S.defaults;$('#type').value=last.type||'base';setVals(last);
+  $('#type').onchange=vis;inputs.corner_kind.addEventListener('change',vis);vis();
+  const b=await api('/api/batch');if(b.length){const k=b[b.length-1].id;cur=await api('/api/batch/'+k);showBuilt()}}
+$('#std').onclick=async()=>{const t=$('#type').value;setVals(await api('/api/standard',{type:t,kind:inputs.corner_kind.value,top:inputs.top.checked}));check()};
+$('#go').onclick=async()=>{$('#go').disabled=true;$('#busy').textContent='Building...';try{cur=await api('/api/build',values());showBuilt();show('view');toast('Built '+cur.label+' and added to the batch')}catch(e){toast(e.message,8000)}$('#busy').textContent='';$('#go').disabled=false};
+function showBuilt(){$('#vt').textContent=cur.label;$('#cost').textContent=cur.cost!=null?'$'+cur.cost.toFixed(2)+' CAD':'-';$('#ovl').innerHTML=cur.overlaps.length?'<span class="bad">Parts overlap: '+cur.overlaps.map(o=>o[0]+' / '+o[1]+' ('+o[2]+' cc)').join(', ')+'</span>':'<span class="ok">No parts overlap.</span>';$('#summary').textContent=cur.summary;draw()}
+// ------------------------------------------------ 3D view
+let yaw=-35*Math.PI/180,pitch=25*Math.PI/180,zoom=1,pts=new Map();const cv=$('#cv');
+const COL={front:'#c9a27a',box:'#e8d8bf',thin:'#d9cbb5',carcass:'#d8b98f'};
+function draw(){if(!cur||!cur.shapes||!cv.offsetWidth)return;const dpr=devicePixelRatio||1,W=cv.offsetWidth,H=cv.offsetHeight;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const proj=p=>{const x1=p[0]*cy-p[1]*sy,y1=p[0]*sy+p[1]*cy;return[x1,p[2]*cp+y1*sp,y1*cp-p[2]*sp]};
+  const cam=[-cp*sy,-cp*cy,sp];
+  const items=[];let allp=[];
+  for(const s of cur.shapes){if(!$('#fronts').checked&&s[1]=='front')continue;const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];const fs=s[2].map(f=>f.map(p=>{for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],p[k]);hi[k]=Math.max(hi[k],p[k])}return proj(p)}));
+    const q=fs.flat();allp=allp.concat(q);const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);
+    items.push({fs,col:COL[s[1]]||'#ddd',lo,hi,bb:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],d:q.reduce((a,p)=>a+p[2],0)/q.length})}
+  if(!items.length)return;
+  const xs=allp.map(p=>p[0]),ys=allp.map(p=>p[1]);const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),1),sc=.85*Math.min(W,H)/span*zoom,mx=(Math.max(...xs)+Math.min(...xs))/2,my=(Math.max(...ys)+Math.min(...ys))/2;
+  const n=items.length,after=items.map(()=>new Set());
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const a=items[i].bb,b=items[j].bb;if(a[2]<b[0]||b[2]<a[0]||a[3]<b[1]||b[3]<a[1])continue;const I=items[i],J=items[j];
+    for(let ax=0;ax<3;ax++){if(Math.abs(cam[ax])<1e-6)continue;if(I.hi[ax]<=J.lo[ax]+1e-3){cam[ax]>0?after[i].add(j):after[j].add(i);break}if(J.hi[ax]<=I.lo[ax]+1e-3){cam[ax]>0?after[j].add(i):after[i].add(j);break}}}
+  const indeg=new Array(n).fill(0);after.forEach(s=>s.forEach(j=>indeg[j]++));
+  const order=[],done=new Set();let ready=[...Array(n).keys()].filter(i=>!indeg[i]).sort((a,b)=>items[b].d-items[a].d);
+  while(order.length<n){if(!ready.length){const rest=[...Array(n).keys()].filter(i=>!done.has(i));rest.sort((a,b)=>indeg[a]-indeg[b]||items[b].d-items[a].d);ready=[rest[0]]}
+    const i=ready.shift();if(done.has(i))continue;done.add(i);order.push(i);for(const j of after[i]){indeg[j]--;if(indeg[j]<=0&&!done.has(j))ready.push(j)}ready.sort((a,b)=>items[b].d-items[a].d)}
+  const L=[.3,.8,-.5],ln=Math.hypot(...L);g.lineJoin='round';
+  for(const i of order){const it=items[i];for(const q of [...it.fs].sort((a,b)=>b.reduce((s,p)=>s+p[2],0)/b.length-a.reduce((s,p)=>s+p[2],0)/a.length)){if(q.length<3)continue;
+    const A=[0,1,2].map(k=>q[1][k]-q[0][k]),B=[0,1,2].map(k=>q[2][k]-q[0][k]),N=[A[1]*B[2]-A[2]*B[1],A[2]*B[0]-A[0]*B[2],A[0]*B[1]-A[1]*B[0]],nl=Math.hypot(...N)||1,f=.6+.4*Math.abs((N[0]*L[0]+N[1]*L[1]+N[2]*L[2])/nl/ln);
+    g.beginPath();q.forEach((p,k)=>{const X=W/2+(p[0]-mx)*sc,Y=H/2-(p[1]-my)*sc;k?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();
+    const c=parseInt(it.col.slice(1),16);g.fillStyle=`rgb(${(c>>16)*f|0},${(c>>8&255)*f|0},${(c&255)*f|0})`;g.fill();g.strokeStyle='rgba(60,45,30,.6)';g.lineWidth=.7;g.stroke()}}}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY])});
+cv.addEventListener('pointerup',e=>pts.delete(e.pointerId));cv.addEventListener('pointercancel',e=>pts.delete(e.pointerId));
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const o=pts.get(e.pointerId);if(pts.size==2){const[a,b]=[...pts.values()],d0=Math.hypot(a[0]-b[0],a[1]-b[1]);pts.set(e.pointerId,[e.clientX,e.clientY]);const[c2,d2]=[...pts.values()],d1=Math.hypot(c2[0]-d2[0],c2[1]-d2[1]);zoom=Math.max(.3,Math.min(6,zoom*d1/d0))}else{yaw+=(e.clientX-o[0])*.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-o[1])*.01));pts.set(e.pointerId,[e.clientX,e.clientY])}draw()});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.3,Math.min(6,zoom*Math.exp(-e.deltaY*.0015)));draw()},{passive:false});
+$('#fronts').onchange=draw;addEventListener('resize',draw);
+// ------------------------------------------------ batch and export
+async function loadBatch(){const b=await api('/api/batch');const L=$('#blist');L.innerHTML='';if(!b.length){L.textContent='None yet. Each cabinet you build is added here.';$('#btotal').textContent='';return}
+  let tot=0;for(const x of b){tot+=x.cost||0;L.append(el('div',{className:'item'},el('input',{type:'checkbox',checked:true,value:x.id,className:'bk'}),
+    el('div',{className:'t'},el('div',{textContent:x.label}),el('div',{className:'mute',textContent:x.parts+' parts'+(x.cost!=null?' · $'+x.cost.toFixed(2):'')})),
+    el('button',{className:'btn sec',textContent:'Open',on:{click:async()=>{cur=await api('/api/batch/'+x.id);showBuilt();show('view')}}}),
+    el('button',{className:'x',textContent:'✕',title:'Remove',on:{click:async()=>{await api('/api/batch/'+x.id,undefined,'DELETE');loadBatch()}}})))}
+  $('#btotal').textContent='Total for all: $'+tot.toFixed(2)+' CAD'}
+$('#exp').onclick=async()=>{const ids=[...document.querySelectorAll('.bk:checked')].map(x=>x.value);if(!ids.length)return toast('Tick at least one cabinet');
+  const th={};for(const p of $('#g_th').value.split(',')){const m=p.split('=');if(m.length==2&&!isNaN(+m[0])&&!isNaN(+m[1]))th[m[0].trim()]=+m[1]}
+  const body={ids,mode:$('#mode').value,gcode:$('#g_on').checked?{heightmap:$('#g_hm').checked,csk:$('#g_csk').checked,hx:+$('#g_hx').value,tabs:$('#g_tabs').value,thick:th}:null};
+  $('#exp').disabled=true;$('#ebusy').textContent='Laying out sheets...';try{const r=await api('/api/export',body);toast('Exported to '+r.folder);show('files')}catch(e){toast(e.message,8000)}$('#exp').disabled=false;$('#ebusy').textContent=''};
+async function loadFiles(){const L=$('#flist');L.innerHTML='<div class="mute">Loading...</div>';const ex=await api('/api/exports');L.innerHTML='';if(!ex.length)L.append(el('div',{className:'card mute',textContent:'No exports yet.'}));
+  for(const x of ex){const q=encodeURIComponent(x.folder);const c=el('div',{className:'card'},el('h2',{textContent:x.folder}));
+    const row=el('div',{className:'row'},el('a',{className:'btn sec',href:'/exports/'+q+'.zip',textContent:'Download zip'}));
+    if(x.nc.length&&S.fluidnc){const b=el('button',{className:'btn',textContent:'Send '+x.nc.length+' .nc to router'});b.onclick=async()=>{if(!confirm('Copy '+x.nc.length+' G-code files to the router SD card (folder /cabinets)?'))return;b.disabled=true;b.textContent='Sending...';try{const r=await api('/api/send',{folder:x.folder,files:x.nc});toast('Sent '+r.sent.length+' files to '+r.dest);b.textContent='Sent'}catch(e){toast(e.message,8000);b.textContent='Send again';b.disabled=false}};row.append(b)}
+    c.append(row);const d=el('details',{},el('summary',{textContent:x.files.length+' files'}));for(const f of x.files)d.append(el('div',{},el('a',{href:'/exports/'+q+'/'+encodeURIComponent(f),target:'_blank',textContent:f})));c.append(d);L.append(c)}}
+init().catch(e=>toast('Could not reach the server: '+e.message,10000));
+</script>
+</body>
+</html>
