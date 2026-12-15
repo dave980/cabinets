@@ -229,6 +229,9 @@ def read_part(body, name):
 
 
 def read_design(design, prefix=''):
+    reader = getattr(design, 'reader', None)      # the stand-alone builder reads its own record
+    if reader:
+        return reader(design, prefix)
     parts, notes = [], []
     seen = {}
     for occ in design.rootComponent.allOccurrences:

@@ -287,7 +287,7 @@ class Builder:
         along the plane's normal axis, into the edge of `edge`.
         face / edge are (component, body). face_t is the face panel's thickness
         where the screw passes (less than the plywood where the joint is in a dado)."""
-        T = face_t
+        T = f'( {face_t} )'      # bracketed: face_t can be an expression (a side thinned by a dado)
         fc, fb = face
         ec, eb = edge
         # clearance hole through the face panel

@@ -227,7 +227,7 @@ class Builder:
         """Screw goes in through the outer face of `face` (at model coordinate
         `outer`, panel thickness face_t), travelling adir (+1 / -1) along the
         plane's normal axis, into the edge of `edge`. face/edge = (comp, body)."""
-        T = face_t
+        T = f'( {face_t} )'      # bracketed: face_t can be an expression (a side thinned by a dado)
         fc, fb = face
         ec, eb = edge
         sk, sg = self.circles(fc, kind, f'{name} clearance', centers, 'ConfirmatShankHole')

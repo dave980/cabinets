@@ -1,4 +1,4 @@
+*.dxf
 .vscode/
 __pycache__/
-*.dxf
 _export_test/
