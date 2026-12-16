@@ -16,7 +16,7 @@ import importlib.util
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(HERE)
+REPO = os.path.join(os.path.dirname(HERE), 'Fusion')   # the Fusion builder code, run unchanged
 TOL = 0.05          # mm
 
 

@@ -1,13 +1,23 @@
 # Cabinets
 
-Fusion scripts for garage cabinets. Each script is in its own folder, the way Fusion expects.
+Garage cabinets, from design to G-code, three ways.
 
-**Toolbar buttons (recommended):** install the `CabinetTools` add-in once. In Fusion press **Shift+S** (Scripts and Add-Ins), go to the **Add-Ins** tab, click **"+"**, and link the `CabinetTools` folder in this repo. Tick **Run on Startup** and click **Run**. A **Cabinets** panel appears on the Design workspace's **Solid** tab with two buttons:
+| Folder | What it is | Needs |
+|---|---|---|
+| `Fusion/` | The cabinet builders, the **CabinetTools** add-in (Build Cabinet, Export for CNC), the CNC export (VCarve DXFs or finished G-code) and `hardware_catalog.json` (parts and prices). This is the one copy of the cabinet code. | Fusion 360, and VCarve if you use the DXF route |
+| `Standalone/` | The **Cabinet Builder** window for the laptop (`Cabinet Builder.bat`), with a stand-in for the Fusion API so it runs the same `Fusion/` code. `Standalone/server/` is the **web app** for the Unraid server; `Standalone/tests/` checks parts and G-code. | Python 3 only |
+| `docs/` | Notes and plans. | |
 
-- **Build Cabinet** opens one dialog for every cabinet. Pick the type at the top: base cabinet, tool chest, sink base, upper, blind corner, L-shaped corner, diagonal corner, or doors / drawer fronts on their own. The list below shows only the settings that type uses, filled in with its standard sizes, and a red note at the bottom says what is wrong if **Build** is greyed out. Sizes are in inches; type `600 mm` to enter millimetres. The dialog remembers your last settings. **Job number or name** (optional) is put on the design and on the parts-list and cost files, and the CNC export uses it for its folder name. After the build, the summary starts with a **cost estimate**: each sheet thickness as a share of a sheet (part area plus 20% for kerfs and offcuts) and the whole sheets it nests on alone, the hardware, the cabinet cost with and without 13% HST, and the cost of building it alone with whole sheets and packs. The same figures are saved as a "- cost.csv" next to the parts list. Prices are estimates in CAD before tax, kept in `hardware_catalog.json`: `price` on each item (for one pack), and `_sheets` for sheet goods. Edit them there. Code: `CabinetTools/cabinet_front.py`; `build({...})` in it builds without the dialog.
+Edit cabinet logic, prices or G-code rules in `Fusion/` only; the stand-alone window and the web app pick the change up from there.
+
+Fusion scripts: each script is in its own folder under `Fusion/`, the way Fusion expects.
+
+**Toolbar buttons (recommended):** install the `CabinetTools` add-in once. In Fusion press **Shift+S** (Scripts and Add-Ins), go to the **Add-Ins** tab, click **"+"**, and link the `Fusion/CabinetTools` folder in this repo. Tick **Run on Startup** and click **Run**. A **Cabinets** panel appears on the Design workspace's **Solid** tab with two buttons:
+
+- **Build Cabinet** opens one dialog for every cabinet. Pick the type at the top: base cabinet, tool chest, sink base, upper, blind corner, L-shaped corner, diagonal corner, or doors / drawer fronts on their own. The list below shows only the settings that type uses, filled in with its standard sizes, and a red note at the bottom says what is wrong if **Build** is greyed out. Sizes are in inches; type `600 mm` to enter millimetres. The dialog remembers your last settings. **Job number or name** (optional) is put on the design and on the parts-list and cost files, and the CNC export uses it for its folder name. After the build, the summary starts with a **cost estimate**: each sheet thickness as a share of a sheet (part area plus 20% for kerfs and offcuts) and the whole sheets it nests on alone, the hardware, the cabinet cost with and without 13% HST, and the cost of building it alone with whole sheets and packs. The same figures are saved as a "- cost.csv" next to the parts list. Prices are estimates in CAD before tax, kept in `Fusion/hardware_catalog.json`: `price` on each item (for one pack), and `_sheets` for sheet goods. Edit them there. Code: `Fusion/CabinetTools/cabinet_front.py`; `build({...})` in it builds without the dialog.
 - **Export for CNC** lays the open cabinet out on sheets for VCarve.
 
-The dialog and the builders load straight from this repo, so a `git pull` updates them. After a change to `CabinetTools.py` itself, stop and run the add-in once (Shift+S, Add-Ins tab). Each builder script can still be run on its own from Scripts and Add-Ins; it then asks its questions one at a time. Keep `CabinetTools` inside the repo, next to the script folders.
+The dialog and the builders load straight from this repo, so a `git pull` updates them. After a change to `CabinetTools.py` itself, stop and run the add-in once (Shift+S, Add-Ins tab). Each builder script can still be run on its own from Scripts and Add-Ins; it then asks its questions one at a time. Keep `CabinetTools` inside `Fusion/`, next to the script folders.
 
 **Or run a script directly:** **Shift+S → Scripts tab → "+" → Link an existing script**, choose the script's folder, then **Run**.
 
@@ -37,12 +47,12 @@ From a command line: `python Standalone/cabinet_app.py base width=24 sections="6
 ### G-code without VCarve
 
 Export (from the window's Batch tab, or Export for CNC in Fusion) can also write finished tile files for the
-router, made straight from the sheet layout by `CabinetExport/cnc_gcode.py`. It follows the machine reference
+router, made straight from the sheet layout by `Fusion/CabinetExport/cnc_gcode.py`. It follows the machine reference
 and bit catalogue in dave980/cnc-control-files:
 
 - Three tiles per sheet at 813 mm pitch, Y shifted per tile; hole H (10.45, sheet + 1.5 deep) at the end of
   tiles 1 and 2, for insert R (X -25.8) or hole R2 (X -690).
-- Height-map depths from `CabinetExport/data/spoilboard_heightmap.csv` (copy of the 2026-12-05 probe in
+- Height-map depths from `Fusion/CabinetExport/data/spoilboard_heightmap.csv` (copy of the 2026-12-05 probe in
   dave980/morbic12_build): blind cuts follow the local sheet top, through cuts end 0.5 mm into the spoilboard,
   0.3 mm within 15 mm of insert R. Z0 = sheet top touched off at machine X -400 Y -575 on tile 1.
 - Bits: T2 1/8 downcut for small holes (pecked, or helix for 5 mm), T5 Freud V for countersinks, T1 1/4 downcut
@@ -112,7 +122,7 @@ The counts match what the script drilled. Wall screws are an estimate (one per s
 
 ### Standard parts and order codes
 
-Every line is matched to a standard part in **`hardware_catalog.json`** at the top of the repo, so the list and CSV show the **part code**, **where to buy it**, the **pack size** and **how many packs to order** for that cabinet. Current standard parts:
+Every line is matched to a standard part in **`Fusion/hardware_catalog.json`**, so the list and CSV show the **part code**, **where to buy it**, the **pack size** and **how many packs to order** for that cabinet. Current standard parts:
 
 | Part | Code | Where |
 |---|---|---|
@@ -127,7 +137,7 @@ Every line is matched to a standard part in **`hardware_catalog.json`** at the t
 
 **Check the drawer slides before ordering.** Common 20" ball-bearing slides need ½" side clearance and have their own screw-hole positions. The scripts still use the 7/16" clearance and hole pattern from the original design. Set `DrawerSlideWidth` and the `DrawerSlide...Hole` parameters to match the slide you buy.
 
-To change a part or supplier, edit `hardware_catalog.json`. The scripts read it on every run.
+To change a part or supplier, edit `Fusion/hardware_catalog.json`. The scripts read it on every run.
 
 ## CornerCabinetBuilder
 

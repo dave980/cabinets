@@ -22,7 +22,7 @@ import numpy as np
 from matplotlib.path import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), 'CabinetExport'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), 'Fusion', 'CabinetExport'))
 import cnc_gcode as G  # noqa: E402
 
 RES = 0.5               # mm grid

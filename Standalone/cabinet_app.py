@@ -17,7 +17,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(HERE)
+REPO = os.path.join(os.path.dirname(HERE), 'Fusion')   # the Fusion builder code, run unchanged
 sys.path.insert(0, os.path.join(HERE, 'fakeadsk'))
 sys.path.insert(0, HERE)
 

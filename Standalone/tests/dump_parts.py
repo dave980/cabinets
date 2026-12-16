@@ -10,7 +10,7 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
+REPO = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'Fusion')
 
 CASES = {
     'base_24': {'type': 'base', 'width': 24, 'sections': '6, 6, door'},
