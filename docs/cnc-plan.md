@@ -12,7 +12,7 @@ Plan for items 4 and 5 on the list: lay each cabinet's parts out on plywood shee
 | Uneven spoilboard (3.4 mm) | Through-cuts go through `tools/heightmap_tiles.py` as now. |
 | VCarve Pro 13.004, **XY datum top-right**, Z0 on the material, post **Grbl ATC (mm)** | Export is laid out for that datum. Tile files leave out `M6`, so the right bit must already be in, or tool changes have to be planned around the ATC. |
 | Holes cut about 0.22 mm undersize in MDF | Same allowance needed for plywood, to be measured. |
-| `check_gcode.py` must print OK on every file | Applies to everything generated. |
+| `check_gcode.py` (dave980/cnc-control-files, `tools/`) must print OK on every file | Applies to everything generated. |
 
 ## 4. Sheet layout (nesting)
 

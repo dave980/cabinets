@@ -62,7 +62,7 @@ and bit catalogue in dave980/cnc-control-files:
   per bit per tile, no M6.
 - Flip runs get their own file (Z0 on the part top, no height map). A face-down pocket that would run out at
   the fence or end stop is not written; it is listed as hand work.
-- Every file is checked: the check_gcode.py rules, travel limits, the fence and the end stop.
+- Every file is checked: the rules of `tools/check_gcode.py` in dave980/cnc-control-files, travel limits, the fence and the end stop.
 
 `Standalone/tests/verify_gcode.py EXPORT_FOLDER` simulates every file on a 0.5 mm grid and checks it against
 the DXF: every outline cut through (tabs aside), every hole, countersink and pocket cut to depth, nothing

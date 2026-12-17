@@ -24,8 +24,8 @@ docs/machine-reference.md and docs/bit-catalogue.md in dave980/cnc-control-files
   move is XY, then the spindle starts (the macro returns at machine Z0 with the
   spindle stopped). Full-width mode: one file per bit per tile, no T or M6.
 
-Every file is checked by lint() (the same rules as check_gcode.py in
-dave980/morbic12_build) and by bounds(): X 0 to -1220, Y 0 to -1200 machine.
+Every file is checked by lint() (the same rules as tools/check_gcode.py in
+dave980/cnc-control-files) and by bounds(): X 0 to -1220, Y 0 to -1200 machine.
 """
 import csv
 import math
@@ -641,7 +641,7 @@ SAFE = set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,:/+
 
 
 def lint(text):
-    """The rules of check_gcode.py (dave980/morbic12_build)."""
+    """The rules of tools/check_gcode.py (dave980/cnc-control-files)."""
     import re
     word = re.compile(r'([A-Z])\s*([-+]?\d*\.?\d+)')
     probs, feed = [], False

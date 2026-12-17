@@ -375,7 +375,8 @@ def export(designs, mode, sheet_w, sheet_l, out_dir, gcode=None):
         'Checked: 19.1 mm between parts, details 10 mm clear of the tile seams at Y -813 and -1626,',
         'hole H and insert R (X -25.8) kept clear, parts 12.7 mm inside the sheet edges.',
         'In VCarve: datum top-right, mm; apply the toolpath template for each layer.',
-        'Then split into tiles with the tile tool and run check_gcode.py before cutting.', '']
+        'Then split into tiles with the tile tool and run check_gcode.py',
+        '(dave980/cnc-control-files, tools) before cutting.', '']
     if any(k[1] == 'melamine' for k in by_thick):
         notes.append('Melamine sheets: cut them with the compression bit (T4) so both faces stay clean, and measure '
                      'the sheet (often a true 3/4" or 18 mm) before setting the job thickness')
