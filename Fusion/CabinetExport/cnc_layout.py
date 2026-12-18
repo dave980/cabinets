@@ -313,7 +313,77 @@ def _placed_poly(pl, poly):
     return out
 
 
-def write_sheet(path, placements, sheet_w, sheet_l):
+# ---------------------------------------------------------------- offcut line
+# Every sheet whose parts leave a useful length free gets a straight cut across the
+# sheet just past the last part, so that length comes away as one clean offcut
+# (Dave's rule since the Santa tray boards, Dec 2026). The job scribes the line
+# 2 mm deep and drills 4 screw holes beside it, pauses for the screws, cuts the
+# parts, and cuts the line through last.
+BIT_R = 3.175               # 1/4" bit
+SCRAP_STOCK = 6.35          # stock between the parts' toolpaths and the line (1/4" rule)
+SCRAP_MIN = 150.0           # mm of sheet past the line worth keeping as an offcut
+CBORE_R = 5.0               # screw hole counterbore radius (10 mm)
+SCREW_CLEAR = 9.8           # stock from a counterbore to the nearest cut
+PITCH = 813.0
+R_U = 25.25                 # insert R, sheet u (machine X -25.25)
+
+
+def _dist_rect(u, v, r):
+    du = max(r[0] - u, 0.0, u - r[2])
+    dv = max(r[1] - v, 0.0, v - r[3])
+    return math.hypot(du, dv)
+
+
+def offcut_plan(placements, sheet_w, sheet_l, tiles=3):
+    """(plan, note). plan: dict(v = line centre in sheet v, tile = tile index it is cut on,
+    holes = [(u, v)], offcut = (width, length) in mm, note), or None if too little is left."""
+    if not placements:
+        return None, ''
+    vmax = max(q.rect()[3] for q in placements)
+    v_c = float(math.ceil(vmax + 3 * BIT_R + SCRAP_STOCK))
+    left = sheet_l - v_c - BIT_R
+    if left < SCRAP_MIN:
+        return None, f'no offcut line: only {left:.0f} mm of sheet is left past the parts'
+    k = min(tiles - 1, int((vmax + 2 * BIT_R) // PITCH))
+    rects = [(r[0] - 2 * BIT_R, r[1] - 2 * BIT_R, r[2] + 2 * BIT_R, r[3] + 2 * BIT_R)
+             for r in (q.rect() for q in placements)]
+    need = CBORE_R + SCREW_CLEAR
+    avoid = [(R_U, 272.52 + PITCH * k)] + [(PIN_U, v) for v in H_V[:k]]
+
+    def ok(u, v):
+        if not (20 <= u <= sheet_w - 20 and 20 <= v <= sheet_l - 20):
+            return False
+        if not (PITCH * k + 10 <= v <= PITCH * k + 1170):      # reachable on this tile
+            return False
+        if abs(v - v_c) < BIT_R + need:
+            return False
+        if any(math.hypot(u - a, v - b) < 25 for a, b in avoid):
+            return False
+        return all(_dist_rect(u, v, r) >= need for r in rects)
+
+    holes, notes = [], []
+    for side, vs in (('parts', [v_c - BIT_R - need - 0.5 - 2 * i for i in range(150)]),
+                     ('offcut', [v_c + BIT_R + need + 7 + 2 * i for i in range(40)])):
+        for target, step in ((45.0, 5.0), (sheet_w - 45.0, -5.0)):
+            spot = None
+            for v in vs:
+                for j in range(80):
+                    u = target + step * j
+                    if ok(u, v):
+                        spot = (u, v)
+                        break
+                if spot:
+                    break
+            if spot:
+                holes.append(spot)
+            else:
+                notes.append(f'no clear spot for a screw on the {side} side near X -{target:.0f} - clamp there')
+    plan = dict(v=v_c, tile=k, holes=holes, offcut=(sheet_w, left),
+                note='; '.join(notes))
+    return plan, plan['note']
+
+
+def write_sheet(path, placements, sheet_w, sheet_l, plan=None):
     d = Dxf()
     d.poly('SHEET_EDGE', [(0, 0, 0), (-sheet_w, 0, 0), (-sheet_w, -sheet_l, 0), (0, -sheet_l, 0)])
     for s in SEAMS:
@@ -335,6 +405,13 @@ def write_sheet(path, placements, sheet_w, sheet_l):
         w, h = pl.size()
         tag = p.name + (' (FLIP)' if p.down else '')
         d.text('LABEL', -(pl.u + w - 10), -(pl.v + 30), 12, tag)
+    if plan:
+        v = plan['v']
+        d.poly('OFFCUT_LINE', [(0, -v, 0), (-sheet_w, -v, 0), (-sheet_w, -v - 0.01, 0), (0, -v - 0.01, 0)])
+        for u, hv in plan['holes']:
+            d.circle('SCREW_HOLE_6.35_CB10X5', -u, -hv, 3.175)
+        w, ln = plan['offcut']
+        d.text('LABEL', -(sheet_w - 10), -(v + 60), 14, f'OFFCUT {w:.0f} x {ln:.0f} MM - KEEP')
     d.save(path)
 
 

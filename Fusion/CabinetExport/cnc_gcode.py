@@ -437,6 +437,40 @@ def sheet_ops(placements, thick, material, features='up', tabs='small', seam_ok=
     return ops
 
 
+# ---------------------------------------------------------------- offcut line
+SCRIBE = 2.0                  # mm deep: marks the line before the screws go in
+SCREW_DIA, CBORE_DIA, CBORE_DEPTH = 6.35, 10.0, 5.0
+
+
+def offcut_ops(plan, sheet_w, thick, out_tool):
+    """(setup ops, final cut op) for an offcut line from cnc_layout.offcut_plan.
+    The line runs from in the air past the far edge to 0.1 mm short of the fence."""
+    r = TOOLS[out_tool]['dia'] / 2
+    y = -plan['v']
+    x_far = max(X_MIN, -(sheet_w + r + 2))
+    x_near = -(r + 0.1)
+    k = plan['tile']
+    scribe = Op(1, 'OFFCUT LINE SCRIBED %d MM DEEP' % SCRIBE, [Run([(x_far, y, SCRIBE), (x_near, y, SCRIBE)])])
+    runs = []
+    for u, v in plan['holes']:
+        runs += bore_runs(1, -u, -v, CBORE_DIA, CBORE_DEPTH, thick)
+        runs += bore_runs(1, -u, -v, SCREW_DIA, None, thick)
+    holes = Op(1, 'SCREW HOLES BY THE OFFCUT LINE', runs)
+    cut = []
+    levels = depths(thick, TOOLS[out_tool]['doc'])
+    for i, d in enumerate(levels):
+        d = thick + 1.0 if i == len(levels) - 1 else d
+        a, b = (x_far, x_near) if i % 2 == 0 else (x_near, x_far)
+        cut.append(Run([(a, y, d), (b, y, d)]))
+    final = Op(out_tool, 'OFFCUT LINE CUT THROUGH', cut)
+    for op in (scribe, holes, final):
+        op.tile = k
+    note = ('' if x_far <= -(sheet_w + r) + 1e-6 else
+            'the far end of the offcut line stops %.1f mm short of the sheet edge - snap or saw it'
+            % (sheet_w + r - (-x_far)))
+    return [scribe, holes], final, note
+
+
 # ---------------------------------------------------------------- tiles and G-code
 class Writer:
     def __init__(self, thick, surface, hx=-25.8, tiles=TILES):
@@ -499,8 +533,13 @@ class Writer:
     def emit_op(self, op, k, single, state, out):
         t = TOOLS[op.tool]
         F, P = t['feed'], t['plunge']
+        pin = getattr(op, 'tile', None)
+        if pin is not None and pin != k:
+            return
         for run in op.runs:
-            for piece in self.split(run, k, single):
+            pieces = ([[(x, y + PITCH * k, d) for x, y, d in run.pts]] if pin is not None
+                      else self.split(run, k, single))
+            for piece in pieces:
                 x0, y0, d0 = piece[0]
                 ym0 = y0 + YOFF
                 z0 = self.zmap(x0, ym0, d0)
@@ -560,67 +599,122 @@ def _comment(text):
     return '(%s)' % t
 
 
-def write_files(ops, out_dir, stem, thick, material, mode, writer, label, single=False, sheet_note=''):
-    """Write the tile files (or one file for a flip run). Returns [(path, report)]."""
+def write_files(ops, out_dir, stem, thick, material, mode, writer, label, single=False, sheet_note='',
+                offcut=None):
+    """Write the tile files (or one file for a flip run). Returns [(path, report)].
+    offcut: (setup ops, final cut op, plan) for the offcut line, or None. On its tile the job
+    first scribes the line and drills the screw holes, pauses (M0) for the screws, cuts the
+    parts, and cuts the line through last. With one file per bit, the setup and the final
+    cut are files of their own."""
     notes = [op.label for op in ops if op.tool is None]
     ops = [op for op in ops if op.tool is not None]
+    setup, final, plan = offcut if offcut else ([], None, None)
     tools_used = []
     for op in ops:
         if op.tool not in tools_used:
             tools_used.append(op.tool)
     ntiles = 1 if single else writer.tiles
+    used_tiles = [k for k in range(ntiles)
+                  if any(writer.split(run, k, single) for op in ops for run in op.runs)]
+    if plan:
+        used_tiles.append(plan['tile'])
+    last = max(used_tiles) if used_tiles else 0
     results = []
     groups = [tools_used] if mode == 'rip' else [[t] for t in tools_used]
-    for k in range(ntiles):
+    if plan and mode != 'rip':      # files of their own, run first and last on that tile
+        groups = [['setup']] + groups + [['final']]
+
+    def header(k, tools, extra=()):
+        head = [_comment(f'{label} ' + ('' if single else f'TILE {k + 1} OF {last + 1}')),
+                _comment('MADE BY CABINETS CNC_GCODE.PY - NO VCARVE - MM'),
+                _comment(f'SHEET {thick:.2f} MM {material} - THROUGH CUTS {INTO} INTO SPOILBOARD'),
+                _comment('G54 X0 AT FENCE - Y0 SHEET REAR EDGE ON TILE 1'),
+                _comment('Z0 SHEET TOP AT MACHINE X-400 Y-575 SET ON TILE 1'),
+                _comment('TOOLS ' + ' '.join(f'T{t}' for t in tools)),
+                _comment(f'CLEARANCE Z{writer.clear}')]
+        for t in tools:
+            head.append(_comment(TOOLS[t]['name']))
+        if sheet_note:
+            head.append(_comment(sheet_note))
+        if single:
+            head.append(_comment('FLIP RUN - PART ON THE FENCE AND THE END STOP'))
+        elif k == 0:
+            head.append(_comment('TILE 1 - END STOP IN - SHEET ON STOP AND FENCE'))
+        else:
+            head += [_comment(f'END STOP OUT - SLIDE SHEET {PITCH:.0f} MM TO REAR'),
+                     _comment('TIGHT TO FENCE - CLAMP - PIN THROUGH H')]
+        return head + [_comment(e) for e in extra]
+
+    for k in range(last + 1):
+        here = plan is not None and plan['tile'] == k
         for tools in groups:
-            out = []
-            name = stem + ('' if mode == 'rip' else f'_T{tools[0]}') + ('' if single else f'_tile{k + 1}') + '.nc'
-            head = [_comment(f'{label} ' + ('' if single else f'TILE {k + 1} OF {ntiles}')),
-                    _comment('MADE BY CABINETS CNC_GCODE.PY - NO VCARVE - MM'),
-                    _comment(f'SHEET {thick:.2f} MM {material} - THROUGH CUTS {INTO} INTO SPOILBOARD'),
-                    _comment('G54 X0 AT FENCE - Y0 SHEET REAR EDGE ON TILE 1'),
-                    _comment('Z0 SHEET TOP AT MACHINE X-400 Y-575 SET ON TILE 1'),
-                    _comment('TOOLS ' + ' '.join(f'T{t}' for t in tools)),
-                    _comment(f'CLEARANCE Z{writer.clear}')]
-            for t in tools:
-                head.append(_comment(TOOLS[t]['name']))
-            if sheet_note:
-                head.append(_comment(sheet_note))
-            if single:
-                head.append(_comment('FLIP RUN - PART ON THE FENCE AND THE END STOP'))
-            elif k == 0:
-                head.append(_comment('TILE 1 - END STOP IN - SHEET ON STOP AND FENCE'))
+            if tools == ['setup'] or tools == ['final']:
+                if not here:
+                    continue
+                if tools == ['setup']:
+                    t_ops, file_tools, tag = setup, [1], '_0_offcut_screws'
+                else:
+                    t_ops, file_tools, tag = [final], [final.tool], '_9_offcut_cut'
             else:
-                head += [_comment(f'END STOP OUT - SLIDE SHEET {PITCH:.0f} MM TO REAR'),
-                         _comment('TIGHT TO FENCE - CLAMP - PIN THROUGH H')]
+                t_ops, file_tools, tag = None, tools, ''
+            name = stem + ('' if mode == 'rip' else f'_T{file_tools[0]}' if not tag else '') + \
+                ('' if single else f'_tile{k + 1}') + tag + ('' if not tag else f'_T{file_tools[0]}') + '.nc'
+            extra = []
+            if tools == ['setup']:
+                extra = ['RUN THIS FIRST ON THIS TILE - THEN PUT IN THE 4 SCREWS']
+            elif tools == ['final']:
+                extra = ['RUN THIS LAST - CUTS THE OFFCUT LINE THROUGH']
+            elif here and mode == 'rip':
+                extra = ['STARTS WITH THE OFFCUT LINE AND SCREW HOLES - THEN PAUSES']
             body = ['G21 G90 G17 G94 G54', 'M5', 'G53 G0 Z0']
             state = {}
-            first = True
-            last_tool = None
-            for t in tools:
-                t_ops = [op for op in ops if op.tool == t]
+            loaded = None
+
+            def start_tool(t, cut):
+                nonlocal loaded
+                start_xy = next(l for l in cut if l.startswith('G0 X'))
+                if mode == 'rip' and t != loaded:
+                    body.extend([_comment(f'TOOL CHANGE TO T{t}'), f'M6 T{t}'])
+                body.extend([start_xy, f'M3 S{RPM}', 'G4 P3', 'G0 Z%d' % writer.clear])
+                loaded = t
+
+            def run_ops(t, op_list):
                 cut = []
-                for op in t_ops:
+                for op in op_list:
                     before = len(cut)
                     writer.emit_op(op, k, single, state, cut)
                     if len(cut) > before:
                         cut.insert(before, _comment(op.label))
                 if not cut:
-                    continue
-                if mode == 'rip':
-                    start_xy = next(l for l in cut if l.startswith('G0 X'))
-                    body += [_comment(f'TOOL CHANGE TO T{t}'), f'M6 T{t}', start_xy,
-                             f'M3 S{RPM}', 'G4 P3', 'G0 Z%d' % writer.clear]
-                elif first:
-                    body += [f'M3 S{RPM}', 'G4 P3', 'G0 Z%d' % writer.clear]
-                first = False
-                body += cut
+                    return False
+                start_tool(t, cut)
+                body.extend(cut)
                 body.append('G0 Z%d' % writer.clear)
                 state['pos'] = None
-                last_tool = t
-            out_tool = tools_used[-1]
-            if not single and k < ntiles - 1 and (mode == 'rip' or tools == [out_tool]):
-                if mode == 'rip' and last_tool not in (1, 4):
+                return True
+
+            if t_ops is not None:                       # offcut file of its own
+                if not run_ops(file_tools[0], t_ops):
+                    continue
+                if tools == ['setup']:
+                    body += ['M5', 'G53 G0 Z0', _comment('DONE - PUT IN THE 4 SCREWS BY THE LINE'),
+                             _comment('THEN RUN THE PART FILES FOR THIS TILE')]
+            else:
+                if here and mode == 'rip' and setup:
+                    run_ops(1, setup)
+                    vp = (PITCH * k + plan['v']) / 2
+                    body += ['M5', 'G53 G0 Z0',
+                             'G0 X%s Y%s' % (fmt(-plan['offcut'][0] / 2), fmt(-vp + PITCH * k)),
+                             _comment('PAUSE - PUT IN THE 4 SCREWS BY THE OFFCUT LINE'),
+                             _comment('CLAMPS STAY FRONT AND BACK - THEN CYCLE START'), 'M0']
+                for t in tools:
+                    run_ops(t, [op for op in ops if op.tool == t])
+                if here and mode == 'rip' and final is not None:
+                    run_ops(final.tool, [final])
+            out_tool = tools_used[-1] if tools_used else 1
+            if (not single and k < last and t_ops is None
+                    and (mode == 'rip' or tools == [out_tool])):
+                if mode == 'rip' and loaded not in (1, 4):
                     body += [_comment('TOOL CHANGE TO T1 FOR HOLE H'), 'M6 T1',
                              'G0 X%s Y%s' % (fmt(writer.hx), fmt(H_Y - YOFF)), f'M3 S{RPM}', 'G4 P3']
                 writer.hole_h(body)
@@ -628,7 +722,11 @@ def write_files(ops, out_dir, stem, thick, material, mode, writer, label, single
             if len(body) <= 4:
                 continue
             path = os.path.join(out_dir, name)
-            text = '\n'.join(head + body)
+            if t_ops is not None:
+                head_tools = file_tools
+            else:
+                head_tools = ([1] if here and mode == 'rip' and setup and 1 not in tools else []) + list(tools)
+            text = '\n'.join(header(k, head_tools, extra) + body)
             with open(path, 'w', newline='\n') as f:
                 f.write(text)
             problems = notes + lint(text) + bounds(text, writer, k, single)

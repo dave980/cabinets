@@ -319,6 +319,7 @@ def export(designs, mode, sheet_w, sheet_l, out_dir, gcode=None):
     rows, lines, files = [], [], []
     total_sheets = 0
     gc_results = []
+    offcuts = []           # (sheet file, thickness mm, material, width mm, length mm, note)
     by_thick = {}          # same material, and within 0.3 mm of each other: same sheets
     for p in sorted(parts, key=lambda q: q.thick):
         mat = getattr(p, 'material', 'plywood')
@@ -330,10 +331,15 @@ def export(designs, mode, sheet_w, sheet_l, out_dir, gcode=None):
         notes += problems
         for s in range(n_sheets):
             fn = f'sheet_{t:.1f}mm{tag}_{s + 1}.dxf'
-            L.write_sheet(os.path.join(out_dir, fn), [q for q in placements if q.sheet == s], sheet_w, sheet_l)
+            on_sheet = [q for q in placements if q.sheet == s]
+            plan, pnote = L.offcut_plan(on_sheet, sheet_w, sheet_l)
+            if plan:
+                offcuts.append((fn[:-4], t, mat, plan['offcut'][0], plan['offcut'][1], plan['v'], plan['tile']))
+            if pnote:
+                notes.append(f'{fn[:-4]}: {pnote}')
+            L.write_sheet(os.path.join(out_dir, fn), on_sheet, sheet_w, sheet_l, plan)
             if gcode is not None:
-                gc_results += _gcode_sheet(gcode, [q for q in placements if q.sheet == s], group, t, mat,
-                                           mode, out_dir, fn[:-4])
+                gc_results += _gcode_sheet(gcode, on_sheet, group, t, mat, mode, out_dir, fn[:-4], plan)
             files.append(fn)
         total_sheets += n_sheets
         used = sum(p.area() for p in group) / (n_sheets * sheet_w * sheet_l) if n_sheets else 0
@@ -359,6 +365,14 @@ def export(designs, mode, sheet_w, sheet_l, out_dir, gcode=None):
                      'X (right edge of part box)', 'Y (rear edge of part box)', 'Rotated', 'Features on sheet run',
                      'Features face down', 'Flip file', 'Edge holes by hand'])
         wr.writerows(rows)
+    if offcuts:
+        with open(os.path.join(out_dir, 'offcuts.csv'), 'w', newline='') as f:
+            wr = csv.writer(f)
+            wr.writerow(['Sheet', 'Thickness mm', 'Material', 'Width mm', 'Length mm', 'Width in', 'Length in',
+                         'Cut line Y mm (work)', 'Cut on tile'])
+            for fn, t, mat, w, ln, v, k in offcuts:
+                wr.writerow([fn, f'{t:.1f}', mat, f'{w:.0f}', f'{ln:.0f}', f'{w / 25.4:.1f}', f'{ln / 25.4:.1f}',
+                             f'{-v:.0f}', k + 1])
     pil = sum(r[-1] for r in rows)
     mode_txt = ('Ripped sheet, ATC on the bed: M6 tool changes allowed' if mode == 'rip'
                 else 'Full-width sheet, ATC removed: one file per bit, no M6')
@@ -370,6 +384,9 @@ def export(designs, mode, sheet_w, sheet_l, out_dir, gcode=None):
     summary = head + [f'{datetime.datetime.now():%Y-%m-%d %H:%M}', '',
                       f'Mode: {mode_txt}', f'Sheet: {sheet_w:.0f} x {sheet_l:.0f} mm', ''] + lines + [
         f'Sheets to buy: {total_sheets}',
+        'Offcuts to keep (add them to the offcut inventory once cut):' if offcuts else 'Offcuts to keep: none',
+    ] + [f'  {fn}: {w:.0f} x {ln:.0f} mm ({w / 25.4:.1f} x {ln / 25.4:.1f} in), {t:.1f} mm {mat}, '
+         f'cut line at Y {-v:.0f} on tile {k + 1}' for fn, t, mat, w, ln, v, k in offcuts] + [
         f'Flip runs: {sum(1 for r in rows if r[11])}',
         f'Edge holes to drill by hand at assembly: {pil} (7 x 50 step drill through the face hole)', '',
         'Checked: 19.1 mm between parts, details 10 mm clear of the tile seams at Y -813 and -1626,',
@@ -423,15 +440,20 @@ def _group_thick(gcode, group, t):
     return meas or sum(p.thick for p in group) / len(group)
 
 
-def _gcode_sheet(gcode, placements, group, t, mat, mode, out_dir, stem):
+def _gcode_sheet(gcode, placements, group, t, mat, mode, out_dir, stem, plan=None):
     G = _gc()
     thick = _group_thick(gcode, group, t)
+    offcut = None
+    if plan:
+        setup, final, note = G.offcut_ops(plan, plan['offcut'][0], thick, 4 if mat == 'melamine' else 1)
+        offcut = (setup, final, plan)
 
     def seam_ok(x, y):
         return all(abs(-y - s) > 25 for s in L.SEAMS)
     ops = G.sheet_ops(placements, thick, mat, 'up', gcode.get('tabs', 'small'), seam_ok, gcode.get('csk', True))
     w = _gc_writer(G, gcode, thick)
-    return G.write_files(ops, out_dir, stem, thick, mat, mode, w, f'{stem} {mat}')
+    return G.write_files(ops, out_dir, stem, thick, mat, mode, w, f'{stem} {mat}', offcut=offcut,
+                         sheet_note=note if plan else '')
 
 
 class _FlipPlacement:

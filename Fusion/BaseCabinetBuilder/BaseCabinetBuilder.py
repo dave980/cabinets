@@ -69,6 +69,7 @@ BLIND_DOOR_WIDTH = 18          # blind corner: width of the one door, on the ope
 NAME = None                    # cabinet name for the hardware list title (set by the sink/corner scripts)
 MATERIAL = 'plywood'           # carcass, doors and fronts: 'plywood', 'melamine' or 'mdf' (painted)
 LEGS = False                   # True: adjustable legs under the bottom instead of a kick plate
+TOP_OVERHANG = 1.0             # inches the top sticks out past the box (front, sides, back)
 FLOOR = False                  # True: no kick and no legs; the bottom sits on the floor (e.g. under a machine)
 PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measured (0.71, 18 mm)
 BOX_PLY = '5/8'                # drawer boxes and shelves
@@ -594,7 +595,7 @@ def run(_context: str):
     P('BaseFrontUpperRailWidth', '2 in')
     P('BaseTopRailWidth', '3 in')
     P('BaseRearUpperMountRailWidth', '4 in')
-    P('TopOverhang', '1 in')
+    P('TopOverhang', f'{fmt(TOP_OVERHANG)} in')
     P('wiggle', '( 1 / 64 ) * 1 in', comment='Glue room in joints')
     P('DoorGap', '0.125 in', comment='Gap between drawer fronts and doors')
     if BLIND:
@@ -652,7 +653,9 @@ def run(_context: str):
     P('ShelfRearClear', '0.25 in', comment='Shelf back to rear mount rail')
     # derived
     P('DrawerZoneBottom', 'BaseKickHeight + BasePlyThick')
-    P('DrawerZoneTop', 'BaseHeight - BaseFrontUpperRailWidth')
+    # with a top panel there is no front rail: the top ties the sides together and the drawers
+    # use the height right up to it
+    P('DrawerZoneTop', 'BaseHeight' if TOP else 'BaseHeight - BaseFrontUpperRailWidth')
     P('DrawerZoneHeight', 'DrawerZoneTop - DrawerZoneBottom')
     P('DrawerBoxX0', 'BasePlyThick + DrawerSlideWidth')
     P('DrawerBoxWidth', 'BaseWidth - 2 * ( BasePlyThick + DrawerSlideWidth )')
@@ -762,14 +765,16 @@ def run(_context: str):
                  'BaseKickHeight + BasePlyThick', 'BaseRearUpperMountRailWidth')
     trr = b.part(root, 'Top Rear Mount Rail', inner_x0, inner_w, rail_y, 'BasePlyThick',
                  'BaseHeight - BaseRearUpperMountRailWidth', 'BaseRearUpperMountRailWidth')
-    frt = b.part(root, 'Front Rail Top', inner_x0, inner_w, '0 in', 'BasePlyThick',
-                 'BaseHeight - BaseFrontUpperRailWidth', 'BaseFrontUpperRailWidth')
-    trf = b.part(root, 'Top Rail Front', inner_x0, inner_w, 'BasePlyThick', 'BaseTopRailWidth',
-                 'BaseHeight - BasePlyThick', 'BasePlyThick')
-    trb = b.part(root, 'Top Rail Rear', inner_x0, inner_w, f'{rail_y} - BaseTopRailWidth', 'BaseTopRailWidth',
-                 'BaseHeight - BasePlyThick', 'BasePlyThick')
-    if TOP:
-        b.part(root, 'Top', '-TopOverhang', 'BaseWidth + 2 * TopOverhang', '-TopOverhang',
+    frt = trf = trb = top = None
+    if not TOP:   # rails to hold the sides and take the countertop screws
+        frt = b.part(root, 'Front Rail Top', inner_x0, inner_w, '0 in', 'BasePlyThick',
+                     'BaseHeight - BaseFrontUpperRailWidth', 'BaseFrontUpperRailWidth')
+        trf = b.part(root, 'Top Rail Front', inner_x0, inner_w, 'BasePlyThick', 'BaseTopRailWidth',
+                     'BaseHeight - BasePlyThick', 'BasePlyThick')
+        trb = b.part(root, 'Top Rail Rear', inner_x0, inner_w, f'{rail_y} - BaseTopRailWidth', 'BaseTopRailWidth',
+                     'BaseHeight - BasePlyThick', 'BasePlyThick')
+    else:         # the top is screwed down into the sides and the top rear rail
+        top = b.part(root, 'Top', '-TopOverhang', 'BaseWidth + 2 * TopOverhang', '-TopOverhang',
                'BaseDepth + 2 * TopOverhang', 'BaseHeight', 'BasePlyThick')
     b.group(start, 'Carcass')
 
@@ -786,13 +791,15 @@ def run(_context: str):
                                                               'BaseKickHeight + BasePlyThick + BaseRearUpperMountRailWidth')]),
         ('Top rail rear mount', trr, [(rail_mid, z) for z in b.spread('BaseHeight - BaseRearUpperMountRailWidth',
                                                                       'BaseHeight')]),
-        ('Front rail', frt, [('BasePlyThick / 2', z) for z in b.spread('BaseHeight - BaseFrontUpperRailWidth',
-                                                                     'BaseHeight')]),
-        ('Top rail front', trf, [(y, 'BaseHeight - BasePlyThick / 2')
-                                 for y in b.spread('BasePlyThick', 'BasePlyThick + BaseTopRailWidth')]),
-        ('Top rail rear', trb, [(y, 'BaseHeight - BasePlyThick / 2')
-                                for y in b.spread(f'{rail_y} - BaseTopRailWidth', rail_y)]),
     ]
+    if not TOP:
+        side_joints += [
+            ('Front rail', frt, [('BasePlyThick / 2', z) for z in b.spread('BaseHeight - BaseFrontUpperRailWidth',
+                                                                         'BaseHeight')]),
+            ('Top rail front', trf, [(y, 'BaseHeight - BasePlyThick / 2')
+                                     for y in b.spread('BasePlyThick', 'BasePlyThick + BaseTopRailWidth')]),
+            ('Top rail rear', trb, [(y, 'BaseHeight - BasePlyThick / 2')
+                                    for y in b.spread(f'{rail_y} - BaseTopRailWidth', rail_y)])]
     if kick:
         side_joints.append(('Kick', kick, [('BaseKickDepth + BasePlyThick / 2', z)
                                            for z in b.spread('0 in', 'BaseKickHeight')]))
@@ -811,6 +818,13 @@ def run(_context: str):
         screws += b.confirmat(bottom, kick, 'XY', 'Floor to kick',
                               [(x, 'BaseKickDepth + BasePlyThick / 2') for x in xs],
                               'BaseKickHeight + BasePlyThick', -1)
+    if top:   # down through the top into the top edges of the sides and the top rear rail
+        ys = b.spread('0 in', 'BaseDepth - BackThick')
+        screws += b.confirmat(top, (left, left_b), 'XY', 'Top to left side', [('BasePlyThick / 2', y) for y in ys],
+                              'CabinetHeight', -1)
+        screws += b.confirmat(top, (right, right_b), 'XY', 'Top to right side',
+                              [('BaseWidth - BasePlyThick / 2', y) for y in ys], 'CabinetHeight', -1)
+        screws += b.confirmat(top, trr, 'XY', 'Top to rear rail', [(x, rail_mid) for x in xs], 'CabinetHeight', -1)
     # up from under the floor into the bottom rear rail and the back
     screws += b.confirmat(bottom, brr, 'XY', 'Floor to rail', [(x, rail_mid) for x in xs], 'BaseKickHeight', 1)
     if back_ok:
@@ -992,9 +1006,8 @@ def run(_context: str):
          'one per drawer front, false front and door; holes are not drilled here', 'pull'),
         (n_false * 2, 'False-front clips (or #8 x 1-1/4" screws through a cleat)', '2 per false front', 'false_clip'),
         (n_blind * 4, '#8 x 1-1/4" screws', 'blind panel, from inside through a cleat or the carcass edges', 'top_screw'),
-        (top_rail_screws, '#8 x 1" screws' if TOP else '#8 x 1-1/4" screws',
-         'up through the top rails into the top' if TOP
-         else 'up through the top rails into the countertop - check the length suits your countertop', 'top_screw'),
+        (0 if TOP else top_rail_screws, '#8 x 1-1/4" screws',
+         'up through the top rails into the countertop - check the length suits your countertop', 'top_screw'),
         (2 * studs, '#10 x 3" cabinet screws', f'through the two rear rails into the wall studs ({studs} per rail, estimate)', 'wall_screw'),
     ]
     if MATERIAL == 'melamine':   # front edges of the sides and bottom, every edge of the fronts and the top, plus 10%

@@ -90,7 +90,7 @@ Builds a parametric base cabinet with any mix of drawers and door sections.
 - **Depth**, standard 24" filled in (25" with the 1" top overhang).
 - **Hinge side** (only when the cabinet gets a single door): left or right, looking at the front. Hinges on the left means the door swings open to the left.
 - **Back panel?** Yes or No. Without a back, the rear mount rails sit flush with the back edge, still hold the cabinet square and fasten it to the wall, and the drawers get the extra depth.
-- **Carcass:** sides with kick notch, bottom, kick plate, back (`BasePlyThin`), top and bottom rear mount rails, front rail, top rails, top with overhang.
+- **Carcass:** sides with kick notch, bottom, kick plate, back (`BasePlyThin`), top and bottom rear mount rails. With a **top panel**, the top is confirmat-screwed down into the sides and the top rear rail, there is no front rail or top rails, and the drawers use the height right up to the top. The top overhangs the box by **Top overhang** (default 1"; 0 = flush, for cabinets side by side or in a tight space). **Without a top** (for a separate countertop) the 2" front rail and the two top rails are there to hold the sides and take the countertop screws.
 - **Drawers:** box sides, front, back, bottom set in a groove, full-overlay door.
 - **Slide holes:** pilot holes in both carcass sides and both drawer sides, centred on each drawer box.
 - **Door sections:**
@@ -98,12 +98,12 @@ Builds a parametric base cabinet with any mix of drawers and door sections.
   - **Blum-style hinges:** 35 mm cups, 12.5 mm deep, 22.5 mm from the door's hinge edge, 3½" from the top and bottom (a third hinge on doors over 40"). Mounting plate pilot holes in the carcass side, 37 mm back from the front, two per plate 32 mm apart, lined up with the cups. Plate holes are 5 mm for Euro screws; set `HingePlateHoleDia` to 1/8" for wood screws.
   - **Adjustable shelf:** a shelf on 5 mm pins, with two rows of pin holes (32 mm apart, 2" from the front and from the rear rail) in both sides. The shelf starts on the middle pins. Sections under 12" get no shelf.
 - **Confirmat holes (7 × 50 mm):** a 7 mm clearance hole with a 10 mm, 90° countersink through the face panel, and a 5 mm pilot about 36 mm deep into the edge of the mating panel.
-  - Through each side into the bottom, kick plate, back, both rear mount rails, the front rail and both top rails.
+  - Through each side into the bottom, kick plate, back, both rear mount rails, and (no top panel) the front rail and both top rails.
+  - With a top panel: down through the top into the top edges of the sides and the top rear rail.
   - Down through the floor into the kick plate, and up from under the floor into the back and the bottom rear rail.
   - Screws sit `ConfirmatEdgeInset` (2") from the ends of a joint and no more than `ConfirmatMaxSpacing` (8") apart. Narrow parts get two screws, or one if under 3".
   - Sizes are parameters (`ConfirmatLength`, `ConfirmatShankHole`, `ConfirmatPilot`, `ConfirmatHeadDia`). The number of screws in a joint is set when the script runs.
   - If `BasePlyThin` is under ½", the back gets no confirmats.
-  - The top isn't drilled. Fasten it from below through the top rails.
 - **Checks:** stops with a message if a drawer box would be too short for the slides, a door section is under 8", or the cabinet is too shallow or narrow.
 
 Width, depth, height, ply thickness, slide, hinge and shelf-pin specs, gaps and section sizes (`SectionNOpening`, or `SectionNWeight` in proportion mode) can be changed afterwards in **Modify → Change Parameters**. To change the number or kind of sections, or switch between one and two doors, run it again.
@@ -246,6 +246,26 @@ Lays the panels of the open cabinet design out on plywood sheets and writes, int
 It asks whether the tool changer stays on the bed (sheet ripped to about 1150 mm, M6 allowed) or comes off (full 1219 mm sheet, one file per bit). The layout keeps 19.1 mm between parts, keeps every hole, pocket and corner 10 mm clear of the tile seams at Y -813 and -1626 (a long straight dado or rabbet may cross a seam, like a plain edge, as long as its ends are clear), keeps hole H clear, keeps cuts away from insert R, and keeps grain-direction parts (sides, doors, fronts, backs) long way along the sheet. Rules and numbers come from `docs/machine-reference.md` and `docs/bit-catalogue.md` in dave980/cnc-control-files.
 
 Edge holes (confirmat pilots into panel edges) can't be drilled on a flatbed: clamp the joint and drill through the face hole with the 7 x 50 step drill.
+
+### Offcut line (every sheet)
+
+Each sheet that leaves at least 150 mm free past its parts gets a straight cut across the sheet just past
+the last part (1/4" of stock from the nearest part toolpath), so the rest comes away as one clean offcut to
+keep. The layout already packs the parts toward the rear end so that offcut is as long as it can be.
+On the tile where the line falls, the ripped-sheet (M6) file:
+
+1. scribes the line 2 mm deep with T1,
+2. drills 4 screw holes, 2 each side of the line near each edge: 1/4" through with a 10 mm counterbore
+   5 mm deep, each at least 9.8 mm of stock from the nearest cut,
+3. stops the spindle, lifts, and pauses (`M0`): put in the 4 screws (clamps stay front and back), cycle start,
+4. cuts the parts,
+5. cuts the line through last (T1, or T4 on melamine).
+
+With one file per bit (ATC removed), steps 1 and 2 are a file of their own (`..._tileN_0_offcut_screws_T1.nc`,
+run first on that tile) and step 5 is `..._tileN_9_offcut_cut_T1.nc`, run last. On a full 1219 mm sheet the
+far end of the line stops about 2 mm short of the edge (the X travel ends at 1220); snap or saw it.
+The DXFs show the line (`OFFCUT_LINE`) and the holes (`SCREW_HOLE_6.35_CB10X5`) for the VCarve route.
+Each export lists the offcuts in `summary.txt` and `offcuts.csv`; add them to the offcut inventory, `docs/offcut-inventory.md`, once cut, and check that list before laying out any new CNC job.
 
 ## Web app on the Unraid server (phone, tablet or any computer)
 

@@ -64,7 +64,7 @@ DEFAULTS = dict(
     openings=CHEST_LAYOUT['standard'], heights='4.825, 5.815, 7.795, 9.775', front_kind='drawer',
     front_style='shaker', hinge='left', blind_side='left', inside='shelves', top=True, back=True,
     shelf=True, support='kick plate', material='plywood', ply='3/4', box_ply='5/8', thin_ply='1/4', bottom_ply='1/2',
-    width=24, height=36, depth=24, false_front=6, door_width=18, wall1=36, wall2=36,
+    width=24, height=36, depth=24, overhang=1, false_front=6, door_width=18, wall1=36, wall2=36,
 )
 
 # input id: (label, kind, types it shows for, tooltip)
@@ -101,6 +101,9 @@ FIELDS = [
      'floor = no kick and no legs: the bottom sits on the floor, for a low cabinet such as under a machine.'),
     ('top', 'Top panel', 'bool', ('base', 'chest', 'sink', 'blind', 'l', 'diagonal'),
      'Off = leave it open for a separate countertop.'),
+    ('overhang', 'Top overhang', 'len', ('base', 'chest', 'sink', 'blind'),
+     'How far the top panel sticks out past the box, front, sides and back. 0 = flush, '
+     'for cabinets set side by side or in a tight space.'),
     ('back', 'Back panel', 'bool', ('base', 'chest', 'sink', 'blind'),
      'Off = open back; the rear rails still hold it square and fix it to the wall.'),
     ('shelf', 'Adjustable shelf in door sections', 'bool', ('base',), ''),
@@ -122,7 +125,7 @@ GROUPS = [('g_job', 'Job', ['job']),
           ('g_layout', 'Layout', ['corner_kind', 'sections', 'slides', 'openings', 'front_kind', 'front_style']),
           ('g_size', 'Size (inches)', ['width', 'wall1', 'wall2', 'door_width', 'heights', 'height', 'depth',
                                        'false_front']),
-          ('g_opts', 'Options', ['support', 'top', 'back', 'shelf', 'inside', 'blind_side', 'hinge']),
+          ('g_opts', 'Options', ['support', 'top', 'overhang', 'back', 'shelf', 'inside', 'blind_side', 'hinge']),
           ('g_mat', 'Material and thicknesses', ['material', 'ply', 'box_ply', 'thin_ply', 'bottom_ply'])]
 FIELD = {f[0]: f for f in FIELDS}
 SIZE_IDS = ('width', 'wall1', 'wall2', 'door_width', 'height', 'depth', 'false_front')
@@ -292,6 +295,7 @@ def _build(v):
         setattr(m, k, x)
     m.LEGS = v['support'] == 'legs' and t != 'upper'
     m.FLOOR = v['support'] == 'floor' and t != 'upper'
+    m.TOP_OVERHANG = float(v.get('overhang', 1) or 0)
     return m.run('')
 
 

@@ -38,6 +38,7 @@ HINGE_SIDE = 'left'    # single door (21" wide or less): hinge side, looking at 
 DOOR_SPLIT_WIDTH = 21  # matches BaseCabinetBuilder
 LEGS = False           # True: adjustable legs instead of the kick plate
 FLOOR = False          # True: no kick and no legs, the bottom sits on the floor
+TOP_OVERHANG = 1.0     # inches the top sticks out past the box
 MATERIAL = 'plywood'   # carcass and fronts: 'plywood' or 'melamine'
 PLY = '3/4'            # carcass and doors: 3/4, 5/8, or measured
 BOX_PLY = '5/8'        # drawer boxes and shelves
@@ -141,6 +142,7 @@ def run(_context: str):
     m.MATERIAL = MATERIAL
     m.LEGS = LEGS
     m.FLOOR = FLOOR
+    m.TOP_OVERHANG = TOP_OVERHANG
     msg = m.run('')
     msg = 'Sink base: false front over doors, no shelf.\n\n' + (msg or '')
     print(msg)
