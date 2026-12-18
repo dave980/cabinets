@@ -90,7 +90,7 @@ Builds a parametric base cabinet with any mix of drawers and door sections.
 - **Depth**, standard 24" filled in (25" with the 1" top overhang).
 - **Hinge side** (only when the cabinet gets a single door): left or right, looking at the front. Hinges on the left means the door swings open to the left.
 - **Back panel?** Yes or No. Without a back, the rear mount rails sit flush with the back edge, still hold the cabinet square and fasten it to the wall, and the drawers get the extra depth.
-- **Carcass:** sides with kick notch, bottom, kick plate, back (`BasePlyThin`), top and bottom rear mount rails. With a **top panel**, the top is confirmat-screwed down into the sides and the top rear rail, there is no front rail or top rails, and the drawers use the height right up to the top. The top overhangs the box by **Top overhang** (default 1"; 0 = flush, for cabinets side by side or in a tight space). **Without a top** (for a separate countertop) the 2" front rail and the two top rails are there to hold the sides and take the countertop screws.
+- **Carcass:** sides with kick notch, bottom, kick plate, back (`BasePlyThin`), top and bottom rear mount rails. With a **top panel**, the top is confirmat-screwed down into the sides and the top rear rail, there is no front rail or top rails, and the drawers use the height right up to the top. The top overhangs the box by **Top overhang** (default 1"; 0 = flush, for cabinets side by side or in a tight space). **Without a top** (for a separate countertop) the two top rails (3" wide, flat, flush with the front and the rear rail) hold the sides and take the countertop screws; there is no front rail, so the drawers go up to the underside of the top rails.
 - **Drawers:** box sides, front, back, bottom set in a groove, full-overlay door.
 - **Slide holes:** pilot holes in both carcass sides and both drawer sides, centred on each drawer box.
 - **Door sections:**
@@ -98,7 +98,7 @@ Builds a parametric base cabinet with any mix of drawers and door sections.
   - **Blum-style hinges:** 35 mm cups, 12.5 mm deep, 22.5 mm from the door's hinge edge, 3½" from the top and bottom (a third hinge on doors over 40"). Mounting plate pilot holes in the carcass side, 37 mm back from the front, two per plate 32 mm apart, lined up with the cups. Plate holes are 5 mm for Euro screws; set `HingePlateHoleDia` to 1/8" for wood screws.
   - **Adjustable shelf:** a shelf on 5 mm pins, with two rows of pin holes (32 mm apart, 2" from the front and from the rear rail) in both sides. The shelf starts on the middle pins. Sections under 12" get no shelf.
 - **Confirmat holes (7 × 50 mm):** a 7 mm clearance hole with a 10 mm, 90° countersink through the face panel, and a 5 mm pilot about 36 mm deep into the edge of the mating panel.
-  - Through each side into the bottom, kick plate, back, both rear mount rails, and (no top panel) the front rail and both top rails.
+  - Through each side into the bottom, kick plate, back, both rear mount rails, and (no top panel) both top rails.
   - With a top panel: down through the top into the top edges of the sides and the top rear rail.
   - Down through the floor into the kick plate, and up from under the floor into the back and the bottom rear rail.
   - Screws sit `ConfirmatEdgeInset` (2") from the ends of a joint and no more than `ConfirmatMaxSpacing` (8") apart. Narrow parts get two screws, or one if under 3".

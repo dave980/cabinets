@@ -653,9 +653,9 @@ def run(_context: str):
     P('ShelfRearClear', '0.25 in', comment='Shelf back to rear mount rail')
     # derived
     P('DrawerZoneBottom', 'BaseKickHeight + BasePlyThick')
-    # with a top panel there is no front rail: the top ties the sides together and the drawers
-    # use the height right up to it
-    P('DrawerZoneTop', 'BaseHeight' if TOP else 'BaseHeight - BaseFrontUpperRailWidth')
+    # no front rail: with a top panel the drawers go right up to it; without one they stop
+    # under the top rails, which tie the sides together and take the countertop screws
+    P('DrawerZoneTop', 'BaseHeight' if TOP else 'BaseHeight - BasePlyThick')
     P('DrawerZoneHeight', 'DrawerZoneTop - DrawerZoneBottom')
     P('DrawerBoxX0', 'BasePlyThick + DrawerSlideWidth')
     P('DrawerBoxWidth', 'BaseWidth - 2 * ( BasePlyThick + DrawerSlideWidth )')
@@ -766,10 +766,8 @@ def run(_context: str):
     trr = b.part(root, 'Top Rear Mount Rail', inner_x0, inner_w, rail_y, 'BasePlyThick',
                  'BaseHeight - BaseRearUpperMountRailWidth', 'BaseRearUpperMountRailWidth')
     frt = trf = trb = top = None
-    if not TOP:   # rails to hold the sides and take the countertop screws
-        frt = b.part(root, 'Front Rail Top', inner_x0, inner_w, '0 in', 'BasePlyThick',
-                     'BaseHeight - BaseFrontUpperRailWidth', 'BaseFrontUpperRailWidth')
-        trf = b.part(root, 'Top Rail Front', inner_x0, inner_w, 'BasePlyThick', 'BaseTopRailWidth',
+    if not TOP:   # top rails to hold the sides and take the countertop screws (no front rail)
+        trf = b.part(root, 'Top Rail Front', inner_x0, inner_w, '0 in', 'BaseTopRailWidth',
                      'BaseHeight - BasePlyThick', 'BasePlyThick')
         trb = b.part(root, 'Top Rail Rear', inner_x0, inner_w, f'{rail_y} - BaseTopRailWidth', 'BaseTopRailWidth',
                      'BaseHeight - BasePlyThick', 'BasePlyThick')
@@ -794,10 +792,8 @@ def run(_context: str):
     ]
     if not TOP:
         side_joints += [
-            ('Front rail', frt, [('BasePlyThick / 2', z) for z in b.spread('BaseHeight - BaseFrontUpperRailWidth',
-                                                                         'BaseHeight')]),
             ('Top rail front', trf, [(y, 'BaseHeight - BasePlyThick / 2')
-                                     for y in b.spread('BasePlyThick', 'BasePlyThick + BaseTopRailWidth')]),
+                                     for y in b.spread('0 in', 'BaseTopRailWidth')]),
             ('Top rail rear', trb, [(y, 'BaseHeight - BasePlyThick / 2')
                                     for y in b.spread(f'{rail_y} - BaseTopRailWidth', rail_y)])]
     if kick:
