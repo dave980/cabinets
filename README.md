@@ -294,8 +294,8 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
   bit catalogue, read-only.
   **Hours:** each bit's spindle-on hours stay with it. The Job Timer panel on the router's WebUI sends each
   job's spindle time per tool to `/api/bithours`; the app adds it to the bit in that ATC pocket. A bit put
-  away in a rack keeps its hours. **Worn out: fit a new one** moves the old bit to Retired bits with its
-  hours and starts the new one at 0; **Discard** retires it and empties the slot. If no spare of that bit is
-  left in the racks or tray, the app offers to add a backup to the To order list in the bit catalogue.
+  away in a rack keeps its hours. **Worn out** or **Broken** moves the bit to Retired bits with its hours and the reason, then asks
+  whether a new one goes in the same collet (starting at 0 h) or the slot is left empty. If no spare of that
+  bit is left in the racks or tray, the app offers to add a backup to the To order list in the bit catalogue.
 * To update: push to main, wait for the image to build, then Unraid Docker tab, Check for Updates.
 * Run it without Docker: `python Standalone/server/app_server.py` (set `DATA_DIR`, `EXPORT_DIR`, `FLUIDNC`).

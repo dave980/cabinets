@@ -137,8 +137,8 @@ a{color:var(--acc)}
     <div class="mute" id="st_hours" style="padding:6px 0"></div>
     <label class="f"><span>Moved from another place<small>clears the place it was in before</small></span><input type="checkbox" id="st_move" checked></label>
     <div class="row" style="margin-top:10px"><button class="btn" id="stsave">Save</button><button class="btn sec" id="stempty">Empty this slot</button><button class="btn sec" id="stcancel">Cancel</button></div>
-    <div class="row" id="st_wear" style="margin-top:8px"><button class="btn sec" id="streplace">Worn out: fit a new one</button><button class="btn sec" id="stdiscard" style="color:var(--bad)">Discard, no new one</button></div>
-    <div class="mute" style="margin-top:6px">Worn out and Discard move the bit to Retired bits with its hours. Empty this slot is for a bit that has gone somewhere else.</div>
+    <div class="row" id="st_wear" style="margin-top:8px"><button class="btn sec" id="stworn">Worn out</button><button class="btn sec" id="stbroken" style="color:var(--bad)">Broken</button></div>
+    <div class="mute" style="margin-top:6px">Worn out and Broken move the bit to Retired bits with its hours and the reason, then ask whether a new one goes in the same collet. Empty this slot is for a bit that has gone somewhere else.</div>
   </div>
   <div class="card"><h2>Bit catalogue</h2><div class="mute" id="bitsnote">Read from GitHub.</div></div>
   <div class="card md" id="bitsmd"></div>
@@ -276,22 +276,23 @@ function drawStore(){const G=$('#stgrid');G.innerHTML='';const q=$('#stfind').va
   const tray=ST.rows.filter(r=>r.Place.startsWith('Tray'));if(tray.length){const d=el('div',{className:'rk'},el('b',{textContent:'Bit tray'}));const g=el('div',{className:'slots'});for(const r of tray)g.append(tile(r.Place,r.Place.slice(5)));d.append(g);G.append(d)}
   $('#sttray').style.display=ST.writable?'':'none';
   $('#storder').style.display=ST.orders.length?'':'none';$('#storderlist').innerHTML='';for(const o of ST.orders)$('#storderlist').append(el('div',{className:'item',textContent:o}));
-  $('#stret').style.display=ST.retired.length?'':'none';$('#stretlist').innerHTML='';for(const x of ST.retired.slice().reverse())$('#stretlist').append(el('div',{className:'item'},el('div',{className:'t',textContent:x.Bit+' - '+x.Hours+' h'}),el('span',{className:'mute',textContent:(x['In service']||'?')+' to '+x.Retired})))}
+  $('#stret').style.display=ST.retired.length?'':'none';$('#stretlist').innerHTML='';for(const x of ST.retired.slice().reverse())$('#stretlist').append(el('div',{className:'item'},el('div',{className:'t',textContent:x.Bit+' - '+x.Hours+' h'+(x.Reason?', '+x.Reason:'')+(x.Notes&&!/^from /.test(x.Notes)?' ('+x.Notes+')':'')}),el('span',{className:'mute',textContent:(x['In service']||'?')+' to '+x.Retired})))}
 function stOpen(place,r){if(!ST.writable)return toast('Read-only: the app has no GitHub token.');stPlace=place;$('#sttitle').textContent=place||'Put a bit in the tray';
   $('#st_placerow').style.display=place?'none':'';$('#st_bit').value=r.Bit||'';$('#st_col').value=r.Collet||'';$('#st_notes').value=r.Notes||'';$('#st_hours').textContent=r.Bit?((+r.Hours||0).toFixed(2)+' h on this bit'+(r.Since?', in service since '+r.Since:'')):'';$('#st_wear').style.display=r.Bit?'':'none';$('#stform').style.display='';$('#stform').scrollIntoView({behavior:'smooth'})}
 async function stSave(empty){let place=stPlace;if(!place){const m=$('#st_place').value.trim().toUpperCase().match(/^T?(\d+)\s*R?(\d+)$/);if(!m)return toast('Tray place like T5 R2');place='Tray T'+(+m[1])+' R'+(+m[2])}
   const body=empty?{place,bit:'',notes:''}:{place,bit:$('#st_bit').value.trim(),collet:$('#st_col').value,notes:$('#st_notes').value.trim(),move:$('#st_move').checked};
   try{ST=await api('/api/storage',body);drawStore();$('#stform').style.display='none';toast(empty?place+' emptied':'Saved '+place)}catch(e){toast(e.message,9000)}}
-async function stWear(act){const r=ST.rows.find(x=>x.Place==stPlace);if(!r||!r.Bit)return;
-  const q=act=='replace'?'Retire this '+r.Bit+' ('+(+r.Hours||0).toFixed(2)+' h) and fit a new one in '+stPlace+'?':'Retire this '+r.Bit+' ('+(+r.Hours||0).toFixed(2)+' h) and leave '+stPlace+' empty?';
-  if(!confirm(q))return;const notes=prompt('Why? (optional, e.g. dull, chipped, broken)')||'';
-  try{const res=await api('/api/storage',{action:act,place:stPlace,notes});ST=res;drawStore();$('#stform').style.display='none';
+async function stWear(reason){const r=ST.rows.find(x=>x.Place==stPlace);if(!r||!r.Bit)return;
+  if(!confirm('Retire this '+r.Bit+' as '+reason+' at '+(+r.Hours||0).toFixed(2)+' h?'))return;
+  const notes=prompt(reason=='broken'?'What happened? (optional, e.g. snapped in a plunge, hit a clamp)':'Any notes? (optional, e.g. dull, burning, chipped edge)')||'';
+  const act=confirm('Fit a new '+r.Bit+' in the same collet in '+stPlace+'?\n\nOK = new one in, starting at 0 h.  Cancel = leave '+stPlace+' empty.')?'replace':'discard';
+  try{const res=await api('/api/storage',{action:act,place:stPlace,reason,notes});ST=res;drawStore();$('#stform').style.display='none';
     toast(act=='replace'?'New '+res.bit+' in '+stPlace+' at 0 h':res.bit+' retired');
     const onOrder=ST.orders.some(o=>o.toLowerCase().includes(res.bit.toLowerCase().replace(/^spetool /,'')));
     if(res.spares==0&&!onOrder&&confirm('There is no spare '+res.bit+' left'+(act=='replace'?' after this new one':'')+'. Add a backup to the To order list?')){
       ST=await api('/api/storage',{action:'order',bit:res.bit,note:act=='replace'?'spare after fitting the last one':'replacement'});drawStore();toast(res.bit+' added to To order')}}
   catch(e){toast(e.message,9000)}}
-$('#streplace').onclick=()=>stWear('replace');$('#stdiscard').onclick=()=>stWear('discard');
+$('#stworn').onclick=()=>stWear('worn out');$('#stbroken').onclick=()=>stWear('broken');
 $('#stsave').onclick=()=>stSave(false);$('#stempty').onclick=()=>stSave(true);$('#stcancel').onclick=()=>{$('#stform').style.display='none'};
 $('#sttray').onclick=()=>stOpen(null,{});$('#stfind').oninput=()=>ST&&drawStore();
 async function loadBits(){loadStore();try{const b=await api('/api/bits');$('#bitsmd').innerHTML=md(b.md);$('#bitsnote').innerHTML='The master list in cnc-control-files. <a target="_blank" href="'+b.url+'">Open on GitHub</a>'}catch(e){toast('Could not read the bit catalogue: '+e.message,9000)}}

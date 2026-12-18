@@ -229,7 +229,7 @@ def _place_key(p):
 
 
 RET_HEAD = '## Retired bits'
-RET_COLS = ['Bit', 'Hours', 'In service', 'Retired', 'Notes']
+RET_COLS = ['Bit', 'Hours', 'In service', 'Retired', 'Reason', 'Notes']
 ORDER_HEAD = '## To order'
 PLACE_RE = re.compile(r'^(ATC [1-6]|Rack [1-4]-[1-6]|Tray T([1-9]|1\d|2[0-5]) R[1-5])$')
 
@@ -301,7 +301,7 @@ def storage_change(d):
     """d['action']:
       set      place, bit, collet, notes, move: put a bit in a place. With move, the bit's other
                place is emptied and its hours, start date and collet come along with it.
-      replace  place, notes: the bit there is worn out: it goes to Retired bits with its hours and
+      replace  place, reason (worn out / broken), notes: the bit there is worn out or broken: it goes to Retired bits with its hours and
                a new one of the same kind starts at 0 hours in the same collet.
       discard  place, notes: retire the bit and leave the place empty.
       order    bit, note: add a backup to the To order list.
@@ -328,14 +328,15 @@ def storage_change(d):
         if not r['Bit']:
             raise KeyError(f'{place} is empty.')
         bit = r['Bit']
+        reason = 'broken' if d.get('reason') == 'broken' else 'worn out'
         ret.append({'Bit': bit, 'Hours': r['Hours'] or '0', 'In service': r['Since'], 'Retired': today,
-                    'Notes': _clean(d.get('notes', '')) or f'from {place}'})
+                    'Reason': reason, 'Notes': _clean(d.get('notes', '')) or f'from {place}'})
         if act == 'replace':
             r['Hours'], r['Since'] = '0', today
-            msg = f'Bit storage: new {bit} in {place}, old one retired at {ret[-1]["Hours"]} h'
+            msg = f'Bit storage: new {bit} in {place}, old one retired ({reason}) at {ret[-1]["Hours"]} h'
         else:
             r.update(Bit='', Hours='', Since='', Notes='')
-            msg = f'Bit storage: {bit} retired from {place} at {ret[-1]["Hours"]} h'
+            msg = f'Bit storage: {bit} retired ({reason}) from {place} at {ret[-1]["Hours"]} h'
         extra['spares'] = sum(1 for x in rows if x is not r and x['Bit'] == bit)
         extra['bit'] = bit
     else:
