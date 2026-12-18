@@ -221,6 +221,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, INV.state())
             if p == '/api/bits':
                 return self._send(200, INV.bits())
+            if p == '/api/storage':
+                return self._send(200, INV.storage_state())
             if p.startswith('/exports/'):
                 rest = p[len('/exports/'):]
                 if rest.endswith('.zip') and '/' not in rest:
@@ -305,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
                 _own(folder)
                 name = os.path.basename(folder)
                 return self._send(200, {'folder': name, 'summary': msg, 'files': sorted(os.listdir(folder))})
+            if p == '/api/storage':
+                return self._send(200, INV.storage_change(d))
             if p == '/api/sheetgoods':
                 return self._send(200, INV.change(d.pop('action'), d, EXPORTS))
             if p == '/api/send':

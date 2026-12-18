@@ -190,3 +190,85 @@ def change(action, d, exports_dir=None):
 def bits():
     text, _ = fetch(BITS_PATH)
     return dict(md=text, url=f'https://github.com/{REPO}/blob/{BRANCH}/{BITS_PATH}')
+
+
+# ---------------------------------------------------------------- bit storage (in the bit catalogue)
+STORE_HEAD = '## Storage'
+STORE_COLS = ['Place', 'Bit', 'Collet', 'Notes']
+_BIT_RE = re.compile(r'(SpeTool [A-Z]\d{5}|\b[WAM]\d{5}\b|Whiteside \d{3,5}|Freud [\d-]+|Sharpro [A-Z0-9]{6,}|'
+                     r'Sicwood [\d/-]+" bowl|Workkyma 90 deg V|Jiiolioa [A-Z]\d+|Hozly 1/16" upcut|HQ Master 1/8" flat|'
+                     r'blue-cap (?:1/4" ball nose|30 deg V|1/4" 2-flute end mill|1/8" O-flute))')
+_NOT_OWNED = re.compile(r'to order|takes the place|still names|no longer needed', re.I)
+
+
+def bit_names(text):
+    """Bit names for the suggestions list: from the catalogue, skipping the to-order list and
+    lines that only mention a bit Dave doesn't have. Bare SpeTool codes get the SpeTool prefix."""
+    out, skip = set(), False
+    for line in text.split('\n'):
+        if line.startswith('## '):
+            skip = line.lower().startswith('## to order') or line.lower().startswith('## storage')
+        if skip or _NOT_OWNED.search(line):
+            continue
+        for m in re.finditer(r'\b([WAM])(\d{5}) to [WAM]?(\d{5})\b', line):     # W01001 to W01004
+            for k in range(int(m.group(2)) + 1, int(m.group(3))):
+                out.add('SpeTool %s%05d' % (m.group(1), k))
+        for m in _BIT_RE.finditer(line):
+            n = m.group(1)
+            if re.fullmatch(r'[WAM]\d{5}', n):
+                n = 'SpeTool ' + n
+            out.add(n)
+    return out
+
+
+def _place_key(p):
+    m = re.match(r'(ATC|Rack|Tray) (\d+)(?:-(\d+))?(?: R(\d+))?', p.replace('Tray T', 'Tray '))
+    if not m:
+        return (9, p)
+    return ({'ATC': 0, 'Rack': 1, 'Tray': 2}[m.group(1)], int(m.group(2)), int(m.group(3) or m.group(4) or 0))
+
+
+def storage_state():
+    text, _ = fetch(BITS_PATH)
+    lines = text.split('\n')
+    a, b = _table_span(lines, STORE_HEAD)
+    rows = [dict(zip(STORE_COLS, _cells(l) + [''] * 4)) for l in lines[a:b]]
+    names = sorted(bit_names(text) | {r['Bit'] for r in rows if r['Bit']})
+    return dict(rows=rows, bits=names, writable=bool(token()),
+                url=f'https://github.com/{REPO}/blob/{BRANCH}/{BITS_PATH}')
+
+
+def storage_change(d):
+    """Set what is in one place: d = place, bit, collet, notes. A new Tray place is added;
+    an emptied Tray place is dropped (racks and ATC pockets always stay listed)."""
+    text, sha = fetch(BITS_PATH, fresh=True)
+    lines = text.split('\n')
+    a, b = _table_span(lines, STORE_HEAD)
+    rows = [dict(zip(STORE_COLS, _cells(l) + [''] * 4)) for l in lines[a:b]]
+    place = _clean(d['place'])
+    if not re.match(r'^(ATC [1-6]|Rack [1-4]-[1-6]|Tray T([1-9]|1\d|2[0-5]) R[1-5])$', place):
+        raise KeyError(f'"{place}" is not a place: use ATC 1-6, Rack 1-1 to Rack 4-6, or Tray T1 R1 to T25 R5.')
+    r = next((r for r in rows if r['Place'] == place), None)
+    if r is None:
+        r = dict(Place=place, Bit='', Collet='', Notes='')
+        rows.append(r)
+    old = r['Bit']
+    for k in ('bit', 'collet', 'notes'):
+        if k in d:
+            r[k.capitalize()] = _clean(d[k])
+    moved_from = None
+    if d.get('move') and r['Bit']:       # the bit was somewhere else: empty that place
+        for o in rows:
+            if o is not r and o['Bit'] == r['Bit']:
+                moved_from = o['Place']
+                o['Bit'] = ''
+                break
+    rows = [x for x in rows if not (x['Place'].startswith('Tray') and not x['Bit'])]
+    rows.sort(key=lambda x: _place_key(x['Place']))
+    lines[a:b] = ['| ' + ' | '.join(_clean(x.get(c, '')) for c in STORE_COLS) + ' |' for x in rows]
+    if r['Bit']:
+        msg = f'Bit storage: {r["Bit"]} in {place}' + (f' (from {moved_from})' if moved_from else '')
+    else:
+        msg = f'Bit storage: {place} emptied' + (f' ({old})' if old else '')
+    save(BITS_PATH, '\n'.join(lines), sha, msg + ' (Cabinet Builder web app)')
+    return storage_state()

@@ -286,6 +286,11 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
   Saving needs a GitHub token in the container's `GITHUB_TOKEN` variable: on github.com, Settings,
   Developer settings, Fine-grained tokens, Generate new token, only the cnc-control-files repository,
   permission Contents: Read and write. Without it the tab is read-only.
-* **Bits** tab: the bit catalogue (`docs/bit-catalogue.md` in dave980/cnc-control-files), read-only.
+* **Bits** tab: **where the bits are**, as tiles: the 6 ATC pockets, the 4 collet racks (Rack 1 top to
+  Rack 4 bottom, slots 1 to 6 from the left, e.g. Rack 2-4) and any bits loose in the bit tray. Search
+  highlights where a bit is; tap a slot to set its bit, collet and notes, or empty it. With "Moved from
+  another place" ticked, the bit's old place is cleared. This is the **Storage** table in
+  `docs/bit-catalogue.md` (dave980/cnc-control-files); each change is a commit there. Below it, the whole
+  bit catalogue, read-only.
 * To update: push to main, wait for the image to build, then Unraid Docker tab, Check for Updates.
 * Run it without Docker: `python Standalone/server/app_server.py` (set `DATA_DIR`, `EXPORT_DIR`, `FLUIDNC`).

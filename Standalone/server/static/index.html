@@ -41,6 +41,10 @@ canvas{width:100%;height:340px;background:#fbfaf8;border-radius:10px;touch-actio
 #msg{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;display:none;max-width:92%;z-index:9;white-space:pre-wrap}
 #flist .frow .btn{padding:9px 12px;font-size:15px}#flist details{margin-top:8px}details summary{cursor:pointer;color:var(--mute);font-size:14px}
 a{color:var(--acc)}
+.rk{margin:6px 0}.rk b{font-size:13px;color:var(--mute)}
+.slots{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:3px}
+.slot{border:1px solid var(--line);border-radius:8px;padding:5px 3px;font-size:11px;min-height:46px;background:#fff;text-align:center;overflow-wrap:anywhere;cursor:pointer}
+.slot .n{color:var(--mute);font-size:10px}.slot.e{background:#faf8f5;color:#bbb}.slot.hit{outline:3px solid var(--acc)}
 .md table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 12px;display:block;overflow-x:auto}
 .md th,.md td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
 .md th{background:#f7f3ee}.md h1{font-size:20px}.md h2{font-size:16px;text-transform:none;letter-spacing:0;color:var(--ink);margin:14px 0 6px}
@@ -116,6 +120,20 @@ a{color:var(--acc)}
 </section>
 
 <section id="bits">
+  <div class="card"><h2>Where the bits are</h2>
+    <input type="text" id="stfind" placeholder="Find a bit, e.g. W04019 or V" style="width:100%;margin-bottom:8px">
+    <div id="stgrid"></div>
+    <div class="row" style="margin-top:8px"><button class="btn sec" id="sttray">Put a bit in the tray</button></div>
+  </div>
+  <div class="card" id="stform" style="display:none"><h2 id="sttitle">Slot</h2>
+    <label class="f"><span>Bit<small>part number and name, or leave blank for empty</small></span><input type="text" id="st_bit" list="st_bits"></label>
+    <datalist id="st_bits"></datalist>
+    <label class="f" id="st_placerow" style="display:none"><span>Tray place<small>column T1 to T25, row R1 back to R5 front</small></span><input type="text" id="st_place" placeholder="T5 R2"></label>
+    <label class="f"><span>Collet</span><select id="st_col"><option></option><option>1/4"</option><option>1/8"</option><option>6 mm</option><option>1/2"</option></select></label>
+    <label class="f"><span>Notes</span><input type="text" id="st_notes"></label>
+    <label class="f"><span>Moved from another place<small>clears the place it was in before</small></span><input type="checkbox" id="st_move" checked></label>
+    <div class="row" style="margin-top:10px"><button class="btn" id="stsave">Save</button><button class="btn sec" id="stempty" style="color:var(--bad)">Empty this slot</button><button class="btn sec" id="stcancel">Cancel</button></div>
+  </div>
   <div class="card"><h2>Bit catalogue</h2><div class="mute" id="bitsnote">Read from GitHub.</div></div>
   <div class="card md" id="bitsmd"></div>
 </section>
@@ -238,7 +256,26 @@ function md(src){const out=[];const lines=src.split('\n');let i=0;
     if(l.trim()){let p=[];while(i<lines.length&&lines[i].trim()&&!/^(#|\||\s*[-*] )/.test(lines[i])){p.push(lines[i]);i++}out.push('<p>'+mdInline(p.join(' '))+'</p>');continue}
     i++}
   return out.join('')}
-async function loadBits(){try{const b=await api('/api/bits');$('#bitsmd').innerHTML=md(b.md);$('#bitsnote').innerHTML='The master list in cnc-control-files. <a target="_blank" href="'+b.url+'">Open on GitHub</a>'}catch(e){toast('Could not read the bit catalogue: '+e.message,9000)}}
+let ST=null,stPlace=null;
+async function loadStore(){try{ST=await api('/api/storage');drawStore()}catch(e){toast('Could not read bit storage: '+e.message,9000)}}
+function drawStore(){const G=$('#stgrid');G.innerHTML='';const q=$('#stfind').value.trim().toLowerCase();
+  $('#st_bits').innerHTML='';for(const b of ST.bits)$('#st_bits').append(el('option',{value:b}));
+  const by={};for(const r of ST.rows)by[r.Place]=r;
+  const tile=(place,label)=>{const r=by[place]||{Bit:'',Collet:'',Notes:''};const t=el('div',{className:'slot'+(r.Bit?'':' e')+(q&&r.Bit.toLowerCase().includes(q)?' hit':'')},el('div',{className:'n',textContent:label}),el('div',{textContent:(r.Bit||'empty').replace(/^SpeTool /,'')}));
+    t.title=(r.Collet?r.Collet+' collet. ':'')+r.Notes;t.onclick=()=>stOpen(place,r);return t};
+  const grp=(name,places,labels)=>{const d=el('div',{className:'rk'},el('b',{textContent:name}));const g=el('div',{className:'slots'});places.forEach((p,i)=>g.append(tile(p,labels[i])));d.append(g);G.append(d)};
+  grp('ATC (tool changer)',[1,2,3,4,5,6].map(i=>'ATC '+i),[1,2,3,4,5,6].map(i=>'T'+i));
+  for(let r=1;r<=4;r++)grp('Rack '+r+(r==1?' (top)':r==4?' (bottom)':''),[1,2,3,4,5,6].map(i=>'Rack '+r+'-'+i),[1,2,3,4,5,6].map(i=>r+'-'+i));
+  const tray=ST.rows.filter(r=>r.Place.startsWith('Tray'));if(tray.length){const d=el('div',{className:'rk'},el('b',{textContent:'Bit tray'}));const g=el('div',{className:'slots'});for(const r of tray)g.append(tile(r.Place,r.Place.slice(5)));d.append(g);G.append(d)}
+  $('#sttray').style.display=ST.writable?'':'none'}
+function stOpen(place,r){if(!ST.writable)return toast('Read-only: the app has no GitHub token.');stPlace=place;$('#sttitle').textContent=place||'Put a bit in the tray';
+  $('#st_placerow').style.display=place?'none':'';$('#st_bit').value=r.Bit||'';$('#st_col').value=r.Collet||'';$('#st_notes').value=r.Notes||'';$('#stform').style.display='';$('#stform').scrollIntoView({behavior:'smooth'})}
+async function stSave(empty){let place=stPlace;if(!place){const m=$('#st_place').value.trim().toUpperCase().match(/^T?(\d+)\s*R?(\d+)$/);if(!m)return toast('Tray place like T5 R2');place='Tray T'+(+m[1])+' R'+(+m[2])}
+  const body=empty?{place,bit:'',notes:''}:{place,bit:$('#st_bit').value.trim(),collet:$('#st_col').value,notes:$('#st_notes').value.trim(),move:$('#st_move').checked};
+  try{ST=await api('/api/storage',body);drawStore();$('#stform').style.display='none';toast(empty?place+' emptied':'Saved '+place)}catch(e){toast(e.message,9000)}}
+$('#stsave').onclick=()=>stSave(false);$('#stempty').onclick=()=>stSave(true);$('#stcancel').onclick=()=>{$('#stform').style.display='none'};
+$('#sttray').onclick=()=>stOpen(null,{});$('#stfind').oninput=()=>ST&&drawStore();
+async function loadBits(){loadStore();try{const b=await api('/api/bits');$('#bitsmd').innerHTML=md(b.md);$('#bitsnote').innerHTML='The master list in cnc-control-files. <a target="_blank" href="'+b.url+'">Open on GitHub</a>'}catch(e){toast('Could not read the bit catalogue: '+e.message,9000)}}
 init().catch(e=>toast('Could not reach the server: '+e.message,10000));
 </script>
 </body>
