@@ -292,5 +292,10 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
   another place" ticked, the bit's old place is cleared. This is the **Storage** table in
   `docs/bit-catalogue.md` (dave980/cnc-control-files); each change is a commit there. Below it, the whole
   bit catalogue, read-only.
+  **Hours:** each bit's spindle-on hours stay with it. The Job Timer panel on the router's WebUI sends each
+  job's spindle time per tool to `/api/bithours`; the app adds it to the bit in that ATC pocket. A bit put
+  away in a rack keeps its hours. **Worn out: fit a new one** moves the old bit to Retired bits with its
+  hours and starts the new one at 0; **Discard** retires it and empties the slot. If no spare of that bit is
+  left in the racks or tray, the app offers to add a backup to the To order list in the bit catalogue.
 * To update: push to main, wait for the image to build, then Unraid Docker tab, Check for Updates.
 * Run it without Docker: `python Standalone/server/app_server.py` (set `DATA_DIR`, `EXPORT_DIR`, `FLUIDNC`).

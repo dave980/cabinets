@@ -106,6 +106,10 @@ def _own(path):
                 pass
 
 
+def _clean_job(j):
+    return re.sub(r'[^A-Za-z0-9 ._:/-]+', '_', str(j))[:120] or 'job'
+
+
 def _export_list():
     out = []
     for d in sorted(os.listdir(EXPORTS), key=lambda n: -os.path.getmtime(os.path.join(EXPORTS, n))):
@@ -183,6 +187,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
+        self.send_header('Access-Control-Allow-Origin', '*')
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -241,6 +246,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {'error': 'not found'})
         except Exception as e:
             self._err(e, 500)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, DELETE')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.end_headers()
 
     def do_DELETE(self):
         p = urllib.parse.unquote(self.path.split('?')[0])
@@ -309,6 +321,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {'folder': name, 'summary': msg, 'files': sorted(os.listdir(folder))})
             if p == '/api/storage':
                 return self._send(200, INV.storage_change(d))
+            if p == '/api/bithours':
+                return self._send(200, INV.add_hours(_clean_job(d.get('job', '')), d.get('bits') or [],
+                                                      os.path.join(DATA, 'bithours_done.json')))
             if p == '/api/sheetgoods':
                 return self._send(200, INV.change(d.pop('action'), d, EXPORTS))
             if p == '/api/send':

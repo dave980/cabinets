@@ -194,7 +194,7 @@ def bits():
 
 # ---------------------------------------------------------------- bit storage (in the bit catalogue)
 STORE_HEAD = '## Storage'
-STORE_COLS = ['Place', 'Bit', 'Collet', 'Notes']
+STORE_COLS = ['Place', 'Bit', 'Collet', 'Hours', 'Since', 'Notes']
 _BIT_RE = re.compile(r'(SpeTool [A-Z]\d{5}|\b[WAM]\d{5}\b|Whiteside \d{3,5}|Freud [\d-]+|Sharpro [A-Z0-9]{6,}|'
                      r'Sicwood [\d/-]+" bowl|Workkyma 90 deg V|Jiiolioa [A-Z]\d+|Hozly 1/16" upcut|HQ Master 1/8" flat|'
                      r'blue-cap (?:1/4" ball nose|30 deg V|1/4" 2-flute end mill|1/8" O-flute))')
@@ -228,47 +228,181 @@ def _place_key(p):
     return ({'ATC': 0, 'Rack': 1, 'Tray': 2}[m.group(1)], int(m.group(2)), int(m.group(3) or m.group(4) or 0))
 
 
-def storage_state():
-    text, _ = fetch(BITS_PATH)
+RET_HEAD = '## Retired bits'
+RET_COLS = ['Bit', 'Hours', 'In service', 'Retired', 'Notes']
+ORDER_HEAD = '## To order'
+PLACE_RE = re.compile(r'^(ATC [1-6]|Rack [1-4]-[1-6]|Tray T([1-9]|1\d|2[0-5]) R[1-5])$')
+
+
+def _read_store(text):
     lines = text.split('\n')
     a, b = _table_span(lines, STORE_HEAD)
-    rows = [dict(zip(STORE_COLS, _cells(l) + [''] * 4)) for l in lines[a:b]]
+    rows = [dict(zip(STORE_COLS, _cells(l) + [''] * len(STORE_COLS))) for l in lines[a:b]]
+    try:
+        c, d = _table_span(lines, RET_HEAD)
+        ret = [dict(zip(RET_COLS, _cells(l) + [''] * len(RET_COLS))) for l in lines[c:d]]
+    except StopIteration:
+        ret = []
+    return lines, rows, ret
+
+
+def _write_store(lines, rows, ret):
+    rows = [x for x in rows if not (x['Place'].startswith('Tray') and not x['Bit'])]
+    rows.sort(key=lambda x: _place_key(x['Place']))
+    a, b = _table_span(lines, STORE_HEAD)
+    lines[a:b] = ['| ' + ' | '.join(_clean(x.get(c, '')) for c in STORE_COLS) + ' |' for x in rows]
+    c, d = _table_span(lines, RET_HEAD)
+    lines[c:d] = ['| ' + ' | '.join(_clean(x.get(k, '')) for k in RET_COLS) + ' |' for x in ret]
+    return '\n'.join(lines)
+
+
+def _orders(lines):
+    """Bullet lines in the To order section."""
+    try:
+        i = next(k for k, l in enumerate(lines) if l.startswith(ORDER_HEAD))
+    except StopIteration:
+        return []
+    out = []
+    for l in lines[i + 1:]:
+        if l.startswith('## '):
+            break
+        if l.startswith('- '):
+            out.append(l[2:])
+    return out
+
+
+def _add_order(lines, text):
+    i = next(k for k, l in enumerate(lines) if l.startswith(ORDER_HEAD))
+    j = i + 1
+    last = i
+    while j < len(lines) and not lines[j].startswith('## '):
+        if lines[j].startswith('- '):
+            last = j
+        j += 1
+    lines.insert(last + 1 if last > i else i + 2, '- ' + text)
+
+
+def _hours(v):
+    try:
+        return float(v or 0)
+    except ValueError:
+        return 0.0
+
+
+def storage_state():
+    text, _ = fetch(BITS_PATH)
+    lines, rows, ret = _read_store(text)
     names = sorted(bit_names(text) | {r['Bit'] for r in rows if r['Bit']})
-    return dict(rows=rows, bits=names, writable=bool(token()),
+    return dict(rows=rows, retired=ret, orders=_orders(lines), bits=names, writable=bool(token()),
                 url=f'https://github.com/{REPO}/blob/{BRANCH}/{BITS_PATH}')
 
 
 def storage_change(d):
-    """Set what is in one place: d = place, bit, collet, notes. A new Tray place is added;
-    an emptied Tray place is dropped (racks and ATC pockets always stay listed)."""
+    """d['action']:
+      set      place, bit, collet, notes, move: put a bit in a place. With move, the bit's other
+               place is emptied and its hours, start date and collet come along with it.
+      replace  place, notes: the bit there is worn out: it goes to Retired bits with its hours and
+               a new one of the same kind starts at 0 hours in the same collet.
+      discard  place, notes: retire the bit and leave the place empty.
+      order    bit, note: add a backup to the To order list.
+    replace and discard answer with spares = how many other places hold the same bit."""
     text, sha = fetch(BITS_PATH, fresh=True)
-    lines = text.split('\n')
-    a, b = _table_span(lines, STORE_HEAD)
-    rows = [dict(zip(STORE_COLS, _cells(l) + [''] * 4)) for l in lines[a:b]]
+    lines, rows, ret = _read_store(text)
+    today = datetime.date.today().isoformat()
+    act = d.get('action', 'set')
+    if act == 'order':
+        bit = _clean(d['bit'])
+        _add_order(lines, f'{bit}: backup' + (f' ({_clean(d["note"])})' if d.get('note') else '') +
+                   f', added {today}')
+        save(BITS_PATH, _write_store(lines, rows, ret), sha, f'To order: {bit} (Cabinet Builder web app)')
+        return storage_state()
     place = _clean(d['place'])
-    if not re.match(r'^(ATC [1-6]|Rack [1-4]-[1-6]|Tray T([1-9]|1\d|2[0-5]) R[1-5])$', place):
+    if not PLACE_RE.match(place):
         raise KeyError(f'"{place}" is not a place: use ATC 1-6, Rack 1-1 to Rack 4-6, or Tray T1 R1 to T25 R5.')
     r = next((r for r in rows if r['Place'] == place), None)
     if r is None:
-        r = dict(Place=place, Bit='', Collet='', Notes='')
+        r = dict(Place=place, Bit='', Collet='', Hours='', Since='', Notes='')
         rows.append(r)
-    old = r['Bit']
-    for k in ('bit', 'collet', 'notes'):
-        if k in d:
-            r[k.capitalize()] = _clean(d[k])
-    moved_from = None
-    if d.get('move') and r['Bit']:       # the bit was somewhere else: empty that place
-        for o in rows:
-            if o is not r and o['Bit'] == r['Bit']:
-                moved_from = o['Place']
-                o['Bit'] = ''
-                break
-    rows = [x for x in rows if not (x['Place'].startswith('Tray') and not x['Bit'])]
-    rows.sort(key=lambda x: _place_key(x['Place']))
-    lines[a:b] = ['| ' + ' | '.join(_clean(x.get(c, '')) for c in STORE_COLS) + ' |' for x in rows]
-    if r['Bit']:
-        msg = f'Bit storage: {r["Bit"]} in {place}' + (f' (from {moved_from})' if moved_from else '')
+    extra = {}
+    if act in ('replace', 'discard'):
+        if not r['Bit']:
+            raise KeyError(f'{place} is empty.')
+        bit = r['Bit']
+        ret.append({'Bit': bit, 'Hours': r['Hours'] or '0', 'In service': r['Since'], 'Retired': today,
+                    'Notes': _clean(d.get('notes', '')) or f'from {place}'})
+        if act == 'replace':
+            r['Hours'], r['Since'] = '0', today
+            msg = f'Bit storage: new {bit} in {place}, old one retired at {ret[-1]["Hours"]} h'
+        else:
+            r.update(Bit='', Hours='', Since='', Notes='')
+            msg = f'Bit storage: {bit} retired from {place} at {ret[-1]["Hours"]} h'
+        extra['spares'] = sum(1 for x in rows if x is not r and x['Bit'] == bit)
+        extra['bit'] = bit
     else:
-        msg = f'Bit storage: {place} emptied' + (f' ({old})' if old else '')
-    save(BITS_PATH, '\n'.join(lines), sha, msg + ' (Cabinet Builder web app)')
-    return storage_state()
+        old_bit = r['Bit']
+        new_bit = _clean(d.get('bit', r['Bit']))
+        moved_from = None
+        if d.get('move') and new_bit and new_bit != old_bit:
+            src = next((o for o in rows if o is not r and o['Bit'] == new_bit), None)
+            if src:
+                moved_from = src['Place']
+                for k in ('Collet', 'Hours', 'Since'):
+                    r[k] = src[k]
+                if not d.get('notes'):
+                    r['Notes'] = src['Notes'] if not src['Place'].startswith('ATC') else r['Notes']
+                src.update(Bit='', Hours='', Since='')
+                if not src['Place'].startswith('ATC'):
+                    src.update(Collet='', Notes='')
+        if new_bit and new_bit != old_bit and not moved_from:
+            r['Hours'], r['Since'] = '0', today                 # a new bit
+        r['Bit'] = new_bit
+        if not new_bit:
+            r.update(Hours='', Since='')
+        if d.get('collet') is not None and d.get('collet') != '':
+            r['Collet'] = _clean(d['collet'])
+        if 'notes' in d:
+            r['Notes'] = _clean(d['notes'])
+        if r['Bit']:
+            msg = f'Bit storage: {r["Bit"]} in {place}' + (f' (from {moved_from})' if moved_from else '')
+        else:
+            msg = f'Bit storage: {place} emptied' + (f' ({old_bit})' if old_bit else '')
+    save(BITS_PATH, _write_store(lines, rows, ret), sha, msg + ' (Cabinet Builder web app)')
+    out = storage_state()
+    out.update(extra)
+    return out
+
+
+def add_hours(job, bits, done_path):
+    """From the Job Timer: bits = [{tool, name, spindle (ms), run (ms)}]. Adds spindle hours to the
+    bit in each ATC pocket. A job is only counted once (its id is kept in done_path)."""
+    try:
+        done = set(json.load(open(done_path)))
+    except (OSError, ValueError):
+        done = set()
+    if job in done:
+        return dict(ok=True, note='already counted')
+    text, sha = fetch(BITS_PATH, fresh=True)
+    lines, rows, ret = _read_store(text)
+    parts = []
+    for b in bits:
+        try:
+            t = int(b.get('tool'))
+        except (TypeError, ValueError):
+            continue
+        h = float(b.get('spindle') or 0) / 3600000.0
+        if not 1 <= t <= 6 or h <= 0:
+            continue
+        r = next((x for x in rows if x['Place'] == f'ATC {t}'), None)
+        if r is None:
+            continue
+        if not r['Bit']:
+            r['Bit'], r['Since'] = _clean(b.get('name') or f'T{t} bit'), datetime.date.today().isoformat()
+            r['Notes'] = (r['Notes'] + ' ' if r['Notes'] else '') + 'name from the job timer'
+        r['Hours'] = '%.2f' % (_hours(r['Hours']) + h)
+        parts.append(f'T{t} {r["Bit"]} +{h:.2f} h')
+    if parts:
+        save(BITS_PATH, _write_store(lines, rows, ret), sha,
+             f'Bit hours: {"; ".join(parts)} ({job[:60]}) (job timer)')
+    done.add(job)
+    json.dump(sorted(done)[-500:], open(done_path, 'w'))
+    return dict(ok=True, added=parts)
