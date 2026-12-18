@@ -265,7 +265,7 @@ With one file per bit (ATC removed), steps 1 and 2 are a file of their own (`...
 run first on that tile) and step 5 is `..._tileN_9_offcut_cut_T1.nc`, run last. On a full 1219 mm sheet the
 far end of the line stops about 2 mm short of the edge (the X travel ends at 1220); snap or saw it.
 The DXFs show the line (`OFFCUT_LINE`) and the holes (`SCREW_HOLE_6.35_CB10X5`) for the VCarve route.
-Each export lists the offcuts in `summary.txt` and `offcuts.csv`; add them to the offcut inventory, `docs/offcut-inventory.md`, once cut, and check that list before laying out any new CNC job.
+Each export lists the offcuts in `summary.txt` and `offcuts.csv`; add them to the sheet goods inventory once cut (`docs/sheet-goods-inventory.md` in dave980/cnc-control-files, or the Sheet goods tab of the web app), and check that list before laying out any new CNC job.
 
 ## Web app on the Unraid server (phone, tablet or any computer)
 
@@ -279,5 +279,13 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
 * Open `http://192.168.0.194:8077` at home, or the server's Tailscale address away from home.
   Keep it off the open internet: it has no login.
 * On an iPhone: Safari, Share, Add to Home Screen.
+* **Sheet goods** tab: the sheet goods inventory (`docs/sheet-goods-inventory.md` in dave980/cnc-control-files,
+  the master list). Add a piece, mark a planned offcut in stock, mark a piece used (it moves to the Used
+  table with the date), or remove a mistake. Each change is a commit to that file. On the Files tab, an
+  export that makes offcuts has **Add offcuts to sheet goods**, which lists them as planned.
+  Saving needs a GitHub token in the container's `GITHUB_TOKEN` variable: on github.com, Settings,
+  Developer settings, Fine-grained tokens, Generate new token, only the cnc-control-files repository,
+  permission Contents: Read and write. Without it the tab is read-only.
+* **Bits** tab: the bit catalogue (`docs/bit-catalogue.md` in dave980/cnc-control-files), read-only.
 * To update: push to main, wait for the image to build, then Unraid Docker tab, Check for Updates.
 * Run it without Docker: `python Standalone/server/app_server.py` (set `DATA_DIR`, `EXPORT_DIR`, `FLUIDNC`).

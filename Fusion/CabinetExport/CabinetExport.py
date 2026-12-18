@@ -384,7 +384,7 @@ def export(designs, mode, sheet_w, sheet_l, out_dir, gcode=None):
     summary = head + [f'{datetime.datetime.now():%Y-%m-%d %H:%M}', '',
                       f'Mode: {mode_txt}', f'Sheet: {sheet_w:.0f} x {sheet_l:.0f} mm', ''] + lines + [
         f'Sheets to buy: {total_sheets}',
-        'Offcuts to keep (add them to the offcut inventory once cut):' if offcuts else 'Offcuts to keep: none',
+        'Offcuts to keep (add them to the sheet goods inventory once cut):' if offcuts else 'Offcuts to keep: none',
     ] + [f'  {fn}: {w:.0f} x {ln:.0f} mm ({w / 25.4:.1f} x {ln / 25.4:.1f} in), {t:.1f} mm {mat}, '
          f'cut line at Y {-v:.0f} on tile {k + 1}' for fn, t, mat, w, ln, v, k in offcuts] + [
         f'Flip runs: {sum(1 for r in rows if r[11])}',

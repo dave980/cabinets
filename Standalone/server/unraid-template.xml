@@ -16,6 +16,7 @@
   <Config Name="Exports (cnc share)" Target="/exports" Default="/mnt/user/cnc/Cabinet CNC" Mode="rw" Description="Export folders with DXF, cut lists and G-code" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/cnc/Cabinet CNC</Config>
   <Config Name="App data" Target="/data" Default="/mnt/user/appdata/cabinet-builder" Mode="rw" Description="Batch, last settings and parts lists" Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/cabinet-builder</Config>
   <Config Name="Router address (FluidNC)" Target="FLUIDNC" Default="192.168.0.23" Mode="" Description="IP of the FluidNC router for Send to router. Blank turns it off." Type="Variable" Display="always" Required="false" Mask="false">192.168.0.23</Config>
+  <Config Name="GitHub token (sheet goods)" Target="GITHUB_TOKEN" Default="" Mode="" Description="Fine-grained GitHub token with Contents read and write on dave980/cnc-control-files, so the Sheet goods tab can save changes. Blank = read-only." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Time zone" Target="TZ" Default="America/Toronto" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">America/Toronto</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>

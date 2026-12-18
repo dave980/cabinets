@@ -47,7 +47,9 @@ os.makedirs(EXPORTS, exist_ok=True)
 os.environ['HOME'] = DATA            # parts lists and last settings land in /data
 
 sys.path.insert(0, STANDALONE)
+sys.path.insert(0, HERE)
 import cabinet_app as A    # noqa: E402
+import inventory as INV    # noqa: E402
 
 LOCK = threading.Lock()               # the Fusion stand-in is one shared application
 F = A.front()
@@ -110,7 +112,8 @@ def _export_list():
         p = os.path.join(EXPORTS, d)
         if os.path.isdir(p):
             files = sorted(os.listdir(p))
-            out.append(dict(folder=d, files=files, nc=[f for f in files if f.endswith('.nc')]))
+            out.append(dict(folder=d, files=files, nc=[f for f in files if f.endswith('.nc')],
+                            offcuts='offcuts.csv' in files))
     return out[:30]
 
 
@@ -190,7 +193,8 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(n) or b'{}')
 
     def _err(self, e, code=400):
-        self._send(code, {'error': str(e), 'trace': traceback.format_exc()[-1500:]})
+        msg = e.args[0] if isinstance(e, KeyError) and e.args else str(e)
+        self._send(code, {'error': msg, 'trace': traceback.format_exc()[-1500:]})
 
     def do_GET(self):
         p = urllib.parse.unquote(self.path.split('?')[0])
@@ -213,6 +217,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, _built_json(k, batch[k]))
             if p == '/api/exports':
                 return self._send(200, _export_list())
+            if p == '/api/sheetgoods':
+                return self._send(200, INV.state())
+            if p == '/api/bits':
+                return self._send(200, INV.bits())
             if p.startswith('/exports/'):
                 rest = p[len('/exports/'):]
                 if rest.endswith('.zip') and '/' not in rest:
@@ -297,6 +305,8 @@ class Handler(BaseHTTPRequestHandler):
                 _own(folder)
                 name = os.path.basename(folder)
                 return self._send(200, {'folder': name, 'summary': msg, 'files': sorted(os.listdir(folder))})
+            if p == '/api/sheetgoods':
+                return self._send(200, INV.change(d.pop('action'), d, EXPORTS))
             if p == '/api/send':
                 dest, sent = send_to_router(d['folder'], d.get('files') or [])
                 return self._send(200, {'dest': dest, 'sent': sent})

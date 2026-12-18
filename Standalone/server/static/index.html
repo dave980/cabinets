@@ -15,7 +15,7 @@ body{margin:0;font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;b
 header{background:var(--ink);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 0;position:sticky;top:0;z-index:5}
 header h1{font-size:18px;margin:0 0 8px;font-weight:600}
 nav{display:flex;gap:4px;overflow-x:auto}
-nav button{background:none;border:0;color:#cfc6bd;padding:8px 12px;font-size:15px;border-bottom:3px solid transparent}
+nav button{white-space:nowrap;background:none;border:0;color:#cfc6bd;padding:8px 12px;font-size:15px;border-bottom:3px solid transparent}
 nav button.on{color:#fff;border-color:var(--acc)}
 main{max-width:760px;margin:0 auto;padding:12px}
 section{display:none}section.on{display:block}
@@ -41,11 +41,17 @@ canvas{width:100%;height:340px;background:#fbfaf8;border-radius:10px;touch-actio
 #msg{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;display:none;max-width:92%;z-index:9;white-space:pre-wrap}
 #flist .frow .btn{padding:9px 12px;font-size:15px}#flist details{margin-top:8px}details summary{cursor:pointer;color:var(--mute);font-size:14px}
 a{color:var(--acc)}
+.md table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 12px;display:block;overflow-x:auto}
+.md th,.md td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+.md th{background:#f7f3ee}.md h1{font-size:20px}.md h2{font-size:16px;text-transform:none;letter-spacing:0;color:var(--ink);margin:14px 0 6px}
+.md{overflow-wrap:anywhere}.md code{background:#f3eee8;padding:1px 4px;border-radius:4px}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#eee}
+.tag.in{background:#dcefdc;color:#235a2a}.tag.pl{background:#fbeccc;color:#7a5410}.tag.us{background:#eee;color:#777}
 </style>
 </head>
 <body>
 <header><h1>Cabinet Builder</h1>
-<nav><button data-s="build" class="on">Build</button><button data-s="view">3D</button><button data-s="sum">Summary</button><button data-s="batch">Batch</button><button data-s="files">Files</button></nav></header>
+<nav><button data-s="build" class="on">Build</button><button data-s="view">3D</button><button data-s="sum">Summary</button><button data-s="batch">Batch</button><button data-s="files">Files</button><button data-s="stock">Sheet goods</button><button data-s="bits">Bits</button></nav></header>
 <main>
 <section id="build" class="on">
   <div class="card"><h2>Cabinet</h2>
@@ -90,6 +96,29 @@ a{color:var(--acc)}
   <div class="card"><h2>Exports</h2><div class="mute">Saved on the server in the cnc share. Send to router copies the .nc files to the router's SD card, in /cabinets.</div></div>
   <div id="flist"></div>
 </section>
+<section id="stock">
+  <div class="card"><h2>Sheet goods inventory</h2>
+    <div class="mute" id="sgnote">Sheets, boards and offcuts on hand. Check here before buying a sheet.</div>
+    <div class="row" style="margin-top:8px"><label class="row"><input type="checkbox" id="sgused"> Show used</label>
+      <button class="btn sec" id="sgadd">Add a piece</button></div>
+  </div>
+  <div class="card" id="sgform" style="display:none"><h2>Add a piece</h2>
+    <label class="f"><span>Material</span><input type="text" id="sg_mat" placeholder="Plywood"></label>
+    <label class="f"><span>Thickness<small>mm, or as you like: 19.0 (3/4")</small></span><input type="text" id="sg_th" placeholder="19.0 (3/4&quot;)"></label>
+    <label class="f"><span>Width<small>mm, or inches with "in": 24 in</small></span><input type="text" id="sg_w" inputmode="decimal"></label>
+    <label class="f"><span>Length</span><input type="text" id="sg_l" inputmode="decimal"></label>
+    <label class="f"><span>Status</span><select id="sg_st"><option>in stock</option><option>planned</option></select></label>
+    <label class="f"><span>From</span><input type="text" id="sg_from" placeholder="bought, or the job it came from"></label>
+    <label class="f"><span>Notes</span><input type="text" id="sg_notes"></label>
+    <div class="row" style="margin-top:10px"><button class="btn" id="sgsave">Save to the list</button><button class="btn sec" id="sgcancel">Cancel</button></div>
+  </div>
+  <div id="sglist"></div>
+</section>
+
+<section id="bits">
+  <div class="card"><h2>Bit catalogue</h2><div class="mute" id="bitsnote">Read from GitHub.</div></div>
+  <div class="card md" id="bitsmd"></div>
+</section>
 </main>
 <div id="msg"></div>
 <script>
@@ -98,7 +127,7 @@ let S, cur=null, inputs={};
 const api=async(p,body,method)=>{const r=await fetch(p,body!==undefined?{method:method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{method:method||'GET'});const j=await r.json().catch(()=>({error:'Server error '+r.status}));if(!r.ok||j.error)throw new Error(j.error||r.status);return j};
 const toast=(t,ms=3500)=>{const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(m._t);m._t=setTimeout(()=>m.style.display='none',ms)};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
-function show(s){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s==s));document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id==s));if(s=='view')draw();if(s=='batch')loadBatch();if(s=='files')loadFiles();scrollTo(0,0)}
+function show(s){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s==s));document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id==s));if(s=='view')draw();if(s=='batch')loadBatch();if(s=='files')loadFiles();if(s=='stock')loadStock();if(s=='bits')loadBits();scrollTo(0,0)}
 function parseLen(t){t=String(t).trim().replace(/["”]|in$/g,'').trim();let m=t.match(/^(\d+(?:\.\d+)?)?\s*(?:(\d+)\/(\d+))?$/);if(!t||!m||(!m[1]&&!m[2]))return NaN;return (m[1]?+m[1]:0)+(m[2]?m[2]/m[3]:0)}
 function fmt(v){if(typeof v!='number')return v;const w=Math.floor(v+1e-9),f=v-w;for(const d of[2,4,8,16]){const n=Math.round(f*d);if(Math.abs(f*d-n)<1e-6&&n){const g=(a,b)=>b?g(b,a%b):a,k=g(n,d);return (w?w+' ':'')+(n/k)+'/'+(d/k)}}return String(+v.toFixed(3))}
 function values(){const v={type:$('#type').value};for(const f of S.fields){const i=inputs[f.id];if(!i||i._hidden)continue;if(f.kind=='bool')v[f.id]=i.checked;else if(f.kind=='len')v[f.id]=parseLen(i.value);else v[f.id]=i.value}return v}
@@ -169,8 +198,47 @@ async function loadFiles(){const L=$('#flist');L.innerHTML='<div class="mute">Lo
   for(const x of ex){const q=encodeURIComponent(x.folder);const c=el('div',{className:'card'},el('h2',{textContent:x.folder}));
     const row=el('div',{className:'row frow'},el('a',{className:'btn sec',href:'/exports/'+q+'.zip',textContent:'Download'}));
     if(x.nc.length&&S.fluidnc){const b=el('button',{className:'btn',textContent:'Send '+x.nc.length+' to router'});b.onclick=async()=>{if(!confirm('Copy '+x.nc.length+' G-code files to the router SD card (folder /cabinets)?'))return;b.disabled=true;b.textContent='Sending...';try{const r=await api('/api/send',{folder:x.folder,files:x.nc});toast('Sent '+r.sent.length+' files to '+r.dest);b.textContent='Sent'}catch(e){toast(e.message,8000);b.textContent='Send again';b.disabled=false}};row.append(b)}
+    if(x.offcuts){const ob=el('button',{className:'btn sec',textContent:'Add offcuts to sheet goods'});ob.onclick=async()=>{ob.disabled=true;try{const r=await api('/api/sheetgoods',{action:'from_export',folder:x.folder});toast('Added as planned. See the Sheet goods tab.');ob.textContent='Added'}catch(e){toast(e.message,8000);ob.disabled=false}};row.append(ob)}
     const del=el('button',{className:'btn sec',textContent:'Delete',style:'color:var(--bad)'});del.onclick=async()=>{if(!confirm('Delete the export folder "'+x.folder+'" and its '+x.files.length+' files from the server? This cannot be undone.'))return;del.disabled=true;try{await api('/api/exports/'+q,undefined,'DELETE');toast('Deleted '+x.folder);loadFiles()}catch(e){toast(e.message,8000);del.disabled=false}};row.append(del);
     c.append(row);const d=el('details',{},el('summary',{textContent:x.files.length+' files'}));for(const f of x.files)d.append(el('div',{},el('a',{href:'/exports/'+q+'/'+encodeURIComponent(f),target:'_blank',textContent:f})));c.append(d);L.append(c)}}
+// ------------------------------------------------ sheet goods and bits
+let SG=null;
+function mmIn(t){t=String(t).trim().toLowerCase();const inch=/in$|"$/.test(t);const v=parseLen(t.replace(/mm$/,'').trim());return isNaN(v)?NaN:(inch?v*25.4:v)}
+function tag(st){const c=/^in stock/.test(st)?'in':/^planned/.test(st)?'pl':'us';return el('span',{className:'tag '+c,textContent:st})}
+async function sgDo(body,okmsg){try{SG=await api('/api/sheetgoods',body);toast(okmsg);drawStock()}catch(e){toast(e.message,9000)}}
+async function loadStock(){$('#sglist').innerHTML='<div class="mute card">Loading from GitHub...</div>';try{SG=await api('/api/sheetgoods');drawStock()}catch(e){$('#sglist').innerHTML='';toast('Could not read the list: '+e.message,9000)}}
+function drawStock(){const L=$('#sglist');L.innerHTML='';
+  $('#sgnote').innerHTML='Sheets, boards and offcuts on hand. Check here before buying a sheet. <a target="_blank" href="'+SG.url+'">Open on GitHub</a>'+(SG.writable?'':'<br><span class="bad">Read-only: the app has no GitHub token, so changes cannot be saved.</span>');
+  $('#sgadd').style.display=SG.writable?'':'none';
+  if(!SG.rows.length)L.append(el('div',{className:'card mute',textContent:'Nothing on hand.'}));
+  for(const r of SG.rows){const c=el('div',{className:'card'});
+    c.append(el('div',{className:'row'},el('b',{textContent:r.ID}),tag(r.Status),el('span',{textContent:r.Material+', '+r.Thickness})));
+    c.append(el('div',{className:'big',style:'font-size:20px;margin:4px 0',textContent:r['Size mm']+' mm'}),el('div',{className:'mute',textContent:r['Size in']+' in'+(r.From?'  ·  from '+r.From:'')}));
+    if(r.Notes)c.append(el('div',{className:'mute',textContent:r.Notes}));
+    if(SG.writable){const row=el('div',{className:'row frow',style:'margin-top:8px'});
+      if(!/^in stock/.test(r.Status))row.append(el('button',{className:'btn sec',textContent:'Mark in stock',on:{click:()=>sgDo({action:'status',id:r.ID,status:'in stock'},r.ID+' is in stock')}}));
+      row.append(el('button',{className:'btn',textContent:'Used',on:{click:()=>{const f=prompt('What was '+r.ID+' used for?');if(f)sgDo({action:'use',id:r.ID,used_for:f},r.ID+' marked used')}}}));
+      row.append(el('button',{className:'btn sec',textContent:'Remove',style:'color:var(--bad)',on:{click:()=>{if(confirm('Remove '+r.ID+' from the list? Use "Used" if it went into a job.'))sgDo({action:'delete',id:r.ID},r.ID+' removed')}}}));
+      c.append(row)}
+    L.append(c)}
+  if($('#sgused').checked&&SG.used.length){const c=el('div',{className:'card'},el('h2',{textContent:'Used'}));for(const u of SG.used)c.append(el('div',{className:'item'},el('b',{textContent:u.ID}),el('div',{className:'t',textContent:u['Used for']}),el('span',{className:'mute',textContent:u.Date})));L.append(c)}}
+$('#sgused').onchange=()=>SG&&drawStock();
+$('#sgadd').onclick=()=>{$('#sgform').style.display='';$('#sg_mat').focus()};
+$('#sgcancel').onclick=()=>{$('#sgform').style.display='none'};
+$('#sgsave').onclick=()=>{const w=mmIn($('#sg_w').value),l=mmIn($('#sg_l').value);if(!(w>0&&l>0))return toast('Width and length are needed (mm, or add "in" for inches)');
+  sgDo({action:'add',material:$('#sg_mat').value||'Plywood',thickness:$('#sg_th').value,w,l,status:$('#sg_st').value,from:$('#sg_from').value,notes:$('#sg_notes').value},'Added').then(()=>{$('#sgform').style.display='none';for(const i of ['#sg_w','#sg_l','#sg_from','#sg_notes'])$(i).value=''})};
+function mdInline(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g,'<a target="_blank" href="$2">$1</a>').replace(/(^|[\s(])(https?:\/\/[^\s)<]+)/g,'$1<a target="_blank" href="$2">$2</a>')}
+function md(src){const out=[];const lines=src.split('\n');let i=0;
+  while(i<lines.length){const l=lines[i];
+    if(/^#{1,6} /.test(l)){const n=l.match(/^#+/)[0].length;out.push('<h'+Math.min(n+0,4)+'>'+mdInline(l.replace(/^#+ /,''))+'</h'+Math.min(n,4)+'>');i++;continue}
+    if(l.startsWith('|')){const rows=[];while(i<lines.length&&lines[i].startsWith('|')){rows.push(lines[i]);i++}
+      const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>mdInline(c.trim()));
+      let h='<table><tr>'+cells(rows[0]).map(c=>'<th>'+c+'</th>').join('')+'</tr>';for(const r of rows.slice(2))h+='<tr>'+cells(r).map(c=>'<td>'+c+'</td>').join('')+'</tr>';out.push(h+'</table>');continue}
+    if(/^\s*[-*] /.test(l)){let h='<ul>';while(i<lines.length&&/^\s*[-*] /.test(lines[i])){h+='<li>'+mdInline(lines[i].replace(/^\s*[-*] /,''))+'</li>';i++}out.push(h+'</ul>');continue}
+    if(l.trim()){let p=[];while(i<lines.length&&lines[i].trim()&&!/^(#|\||\s*[-*] )/.test(lines[i])){p.push(lines[i]);i++}out.push('<p>'+mdInline(p.join(' '))+'</p>');continue}
+    i++}
+  return out.join('')}
+async function loadBits(){try{const b=await api('/api/bits');$('#bitsmd').innerHTML=md(b.md);$('#bitsnote').innerHTML='The master list in cnc-control-files. <a target="_blank" href="'+b.url+'">Open on GitHub</a>'}catch(e){toast('Could not read the bit catalogue: '+e.message,9000)}}
 init().catch(e=>toast('Could not reach the server: '+e.message,10000));
 </script>
 </body>
