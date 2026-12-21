@@ -222,16 +222,17 @@ def bit_names(text):
 
 
 def _place_key(p):
-    m = re.match(r'(ATC|Rack|Tray) (\d+)(?:-(\d+))?(?: R(\d+))?', p.replace('Tray T', 'Tray '))
+    p = p.replace('Hand T', 'Hand ')
+    m = re.match(r'(ATC|Hand|Rack|Tray) (\d+)(?:-(\d+))?(?: R(\d+))?', p.replace('Tray T', 'Tray '))
     if not m:
         return (9, p)
-    return ({'ATC': 0, 'Rack': 1, 'Tray': 2}[m.group(1)], int(m.group(2)), int(m.group(3) or m.group(4) or 0))
+    return ({'ATC': 0, 'Hand': 1, 'Rack': 2, 'Tray': 3}[m.group(1)], int(m.group(2)), int(m.group(3) or m.group(4) or 0))
 
 
 RET_HEAD = '## Retired bits'
 RET_COLS = ['Bit', 'Hours', 'In service', 'Retired', 'Reason', 'Notes']
 ORDER_HEAD = '## To order'
-PLACE_RE = re.compile(r'^(ATC [1-6]|Rack [1-4]-[1-6]|Tray T([1-9]|1\d|2[0-5]) R[1-5])$')
+PLACE_RE = re.compile(r'^(ATC [1-6]|Hand T(?:[7-9]|[1-9]\d)|Rack [1-4]-[1-6]|Tray T([1-9]|1\d|2[0-5]) R[1-5])$')
 
 
 def _read_store(text):
@@ -384,7 +385,7 @@ def storage_change(d):
 
 def add_hours(job, bits, done_path):
     """From the Job Timer: bits = [{tool, name, spindle (ms), run (ms)}]. Adds spindle hours to the
-    bit in each ATC pocket. A job is only counted once (its id is kept in done_path)."""
+    bit in each ATC pocket, or the hand-loaded bit for tool numbers above 6. A job is only counted once (its id is kept in done_path)."""
     try:
         done = set(json.load(open(done_path)))
     except (OSError, ValueError):
@@ -400,11 +401,15 @@ def add_hours(job, bits, done_path):
         except (TypeError, ValueError):
             continue
         h = float(b.get('spindle') or 0) / 3600000.0
-        if not 1 <= t <= 6 or h <= 0:
+        if t < 1 or h <= 0:
             continue
-        r = next((x for x in rows if x['Place'] == f'ATC {t}'), None)
+        place = f'ATC {t}' if t <= 6 else f'Hand T{t}'          # above 6 = loaded by hand
+        r = next((x for x in rows if x['Place'] == place), None)
         if r is None:
-            continue
+            if t <= 6 or not PLACE_RE.match(place):
+                continue
+            r = dict(Place=place, Bit='', Collet='', Hours='', Since='', Notes='')
+            rows.append(r)
         if not r['Bit']:
             r['Bit'], r['Since'] = _clean(b.get('name') or f'T{t} bit'), datetime.date.today().isoformat()
             r['Notes'] = (r['Notes'] + ' ' if r['Notes'] else '') + 'name from the job timer'
