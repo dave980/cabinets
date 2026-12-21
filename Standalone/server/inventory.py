@@ -299,8 +299,9 @@ def storage_state():
 
 def storage_change(d):
     """d['action']:
-      set      place, bit, collet, notes, move: put a bit in a place. With move, the bit's other
-               place is emptied and its hours, start date and collet come along with it.
+      set      place, bit, collet, notes, move, from: put a bit in a place. With move, the bit's other
+               place is emptied and its hours, start date and collet come along with it. With from
+               (a place), that is the place it came from; the new place must be empty.
       replace  place, reason (worn out / broken), notes: the bit there is worn out or broken: it goes to Retired bits with its hours and
                a new one of the same kind starts at 0 hours in the same collet.
       discard  place, notes: retire the bit and leave the place empty.
@@ -343,8 +344,16 @@ def storage_change(d):
         old_bit = r['Bit']
         new_bit = _clean(d.get('bit', r['Bit']))
         moved_from = None
+        src_place = _clean(d.get('from', ''))
+        if src_place:
+            if src_place == place:
+                raise KeyError(f'The bit is already in {place}.')
+            if old_bit:
+                raise KeyError(f'{place} already holds {old_bit}. Empty it or move that bit first.')
+            if not next((o for o in rows if o['Place'] == src_place and o['Bit'] == new_bit), None):
+                raise KeyError(f'{src_place} no longer holds {new_bit}. Reload the page.')
         if d.get('move') and new_bit and new_bit != old_bit:
-            src = next((o for o in rows if o is not r and o['Bit'] == new_bit), None)
+            src = next((o for o in rows if o is not r and o['Bit'] == new_bit and (not src_place or o['Place'] == src_place)), None)
             if src:
                 moved_from = src['Place']
                 for k in ('Collet', 'Hours', 'Since'):

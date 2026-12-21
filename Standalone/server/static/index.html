@@ -135,6 +135,8 @@ a{color:var(--acc)}
     <label class="f"><span>Collet<small>Inch collets for inch shanks (1/4" = 6.35 mm, 1/8" = 3.175 mm). A metric ER20 grips its marked size down to 1 mm under, so a 1/4" shank needs a 7 mm one, not 6 mm.</small></span><select id="st_col"><option></option><optgroup label="Inch"><option>1/8"</option><option>1/4"</option><option>3/8"</option><option>1/2"</option></optgroup><optgroup label="Metric (ER20 marked size)"><option>3 mm</option><option>3.5 mm</option><option>4 mm</option><option>5 mm</option><option>6 mm</option><option>7 mm</option><option>8 mm</option><option>10 mm</option><option>13 mm</option></optgroup></select></label>
     <label class="f"><span>Notes</span><input type="text" id="st_notes"></label>
     <div class="mute" id="st_hours" style="padding:6px 0"></div>
+    <div id="st_moverow"><label class="f"><span>Move to<small>an empty place: T5 R2 (tray), Rack 2-3 or ATC 4. Hours, collet and start date go with the bit.</small></span><input type="text" id="st_dest" placeholder="T5 R2"></label>
+      <div class="row" style="margin-bottom:10px"><button class="btn" id="stmoveto">Move</button></div></div>
     <label class="f"><span>Moved from another place<small>clears the place it was in before</small></span><input type="checkbox" id="st_move" checked></label>
     <div class="row" style="margin-top:10px"><button class="btn" id="stsave">Save</button><button class="btn sec" id="stempty">Empty this slot</button><button class="btn sec" id="stcancel">Cancel</button></div>
     <div class="row" id="st_wear" style="margin-top:8px"><button class="btn sec" id="stworn">Worn out</button><button class="btn sec" id="stbroken" style="color:var(--bad)">Broken</button></div>
@@ -278,7 +280,7 @@ function drawStore(){const G=$('#stgrid');G.innerHTML='';const q=$('#stfind').va
   $('#storder').style.display=ST.orders.length?'':'none';$('#storderlist').innerHTML='';for(const o of ST.orders)$('#storderlist').append(el('div',{className:'item',textContent:o}));
   $('#stret').style.display=ST.retired.length?'':'none';$('#stretlist').innerHTML='';for(const x of ST.retired.slice().reverse())$('#stretlist').append(el('div',{className:'item'},el('div',{className:'t',textContent:x.Bit+' - '+x.Hours+' h'+(x.Reason?', '+x.Reason:'')+(x.Notes&&!/^from /.test(x.Notes)?' ('+x.Notes+')':'')}),el('span',{className:'mute',textContent:(x['In service']||'?')+' to '+x.Retired})))}
 function stOpen(place,r){if(!ST.writable)return toast('Read-only: the app has no GitHub token.');stPlace=place;$('#sttitle').textContent=place||'Put a bit in the tray';
-  $('#st_placerow').style.display=place?'none':'';$('#st_bit').value=r.Bit||'';$('#st_col').value=r.Collet||'';$('#st_notes').value=r.Notes||'';$('#st_hours').textContent=r.Bit?((+r.Hours||0).toFixed(2)+' h on this bit'+(r.Since?', in service since '+r.Since:'')):'';$('#st_wear').style.display=r.Bit?'':'none';$('#stform').style.display='';$('#stform').scrollIntoView({behavior:'smooth'})}
+  $('#st_placerow').style.display=place?'none':'';$('#st_bit').value=r.Bit||'';$('#st_col').value=r.Collet||'';$('#st_notes').value=r.Notes||'';$('#st_hours').textContent=r.Bit?((+r.Hours||0).toFixed(2)+' h on this bit'+(r.Since?', in service since '+r.Since:'')):'';$('#st_wear').style.display=r.Bit?'':'none';$('#st_moverow').style.display=place&&r.Bit?'':'none';$('#st_dest').value='';$('#stform').style.display='';$('#stform').scrollIntoView({behavior:'smooth'})}
 async function stSave(empty){let place=stPlace;if(!place){const m=$('#st_place').value.trim().toUpperCase().match(/^T?(\d+)\s*R?(\d+)$/);if(!m)return toast('Tray place like T5 R2');place='Tray T'+(+m[1])+' R'+(+m[2])}
   const body=empty?{place,bit:'',notes:''}:{place,bit:$('#st_bit').value.trim(),collet:$('#st_col').value,notes:$('#st_notes').value.trim(),move:$('#st_move').checked};
   try{ST=await api('/api/storage',body);drawStore();$('#stform').style.display='none';toast(empty?place+' emptied':'Saved '+place)}catch(e){toast(e.message,9000)}}
@@ -293,6 +295,16 @@ async function stWear(reason){const r=ST.rows.find(x=>x.Place==stPlace);if(!r||!
       ST=await api('/api/storage',{action:'order',bit:res.bit,note:act=='replace'?'spare after fitting the last one':'replacement'});drawStore();toast(res.bit+' added to To order')}}
   catch(e){toast(e.message,9000)}}
 $('#stworn').onclick=()=>stWear('worn out');$('#stbroken').onclick=()=>stWear('broken');
+function stDest(t){t=t.trim().toUpperCase().replace(/\s+/g,' ');let m;
+  if((m=t.match(/^ATC\s?([1-6])$/)))return 'ATC '+m[1];
+  if((m=t.match(/^(?:RACK\s?)?([1-4])\s?-\s?([1-6])$/)))return 'Rack '+m[1]+'-'+m[2];
+  if((m=t.match(/^(?:TRAY\s?)?T?(\d{1,2})[\s,]*R?(\d)$/)))return 'Tray T'+(+m[1])+' R'+(+m[2]);
+  return ''}
+async function stMoveTo(){const r=ST.rows.find(x=>x.Place==stPlace);if(!r||!r.Bit)return;
+  const dest=stDest($('#st_dest').value);if(!dest)return toast('Where to? e.g. T5 R2, Rack 2-3 or ATC 4');
+  const d=ST.rows.find(x=>x.Place==dest);if(d&&d.Bit)return toast(dest+' already holds '+d.Bit+'. Empty it or move that bit first.',7000);
+  try{ST=await api('/api/storage',{place:dest,bit:r.Bit,move:true,from:stPlace});drawStore();$('#stform').style.display='none';toast('Moved '+r.Bit+' from '+stPlace+' to '+dest)}catch(e){toast(e.message,9000)}}
+$('#stmoveto').onclick=stMoveTo;$('#st_dest').onkeydown=e=>{if(e.key=='Enter')stMoveTo()};
 $('#stsave').onclick=()=>stSave(false);$('#stempty').onclick=()=>stSave(true);$('#stcancel').onclick=()=>{$('#stform').style.display='none'};
 $('#sttray').onclick=()=>stOpen(null,{});$('#stfind').oninput=()=>ST&&drawStore();
 async function loadBits(){loadStore();try{const b=await api('/api/bits');$('#bitsmd').innerHTML=md(b.md);$('#bitsnote').innerHTML='The master list in cnc-control-files. <a target="_blank" href="'+b.url+'">Open on GitHub</a>'}catch(e){toast('Could not read the bit catalogue: '+e.message,9000)}}
