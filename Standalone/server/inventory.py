@@ -194,7 +194,9 @@ def bits():
 
 # ---------------------------------------------------------------- bit storage (in the bit catalogue)
 STORE_HEAD = '## Storage'
-STORE_COLS = ['Place', 'Bit', 'Collet', 'Hours', 'Since', 'Notes']
+STORE_COLS = ['Place', 'Bit', 'Collet', 'Hours', 'Since', 'Notes', 'Tool']
+# Tool: a hand-load number (T7 and up) carried by the bit itself. ATC pockets are T1 to T6 by place.
+# Hours always belong to the bit: a job's time for a tool number goes to the bit that has that number.
 _BIT_RE = re.compile(r'(SpeTool [A-Z]\d{5}|\b[WAM]\d{5}\b|Whiteside \d{3,5}|Freud [\d-]+|Sharpro [A-Z0-9]{6,}|'
                      r'Sicwood [\d/-]+" bowl|Workkyma 90 deg V|Jiiolioa [A-Z]\d+|Hozly 1/16" upcut|HQ Master 1/8" flat|'
                      r'blue-cap (?:1/4" ball nose|30 deg V|1/4" 2-flute end mill|1/8" O-flute))')
@@ -232,7 +234,18 @@ def _place_key(p):
 RET_HEAD = '## Retired bits'
 RET_COLS = ['Bit', 'Hours', 'In service', 'Retired', 'Reason', 'Notes']
 ORDER_HEAD = '## To order'
-PLACE_RE = re.compile(r'^(ATC [1-6]|Hand T(?:[7-9]|[1-9]\d)|Rack [1-4]-[1-6]|Tray T([1-9]|1\d|2[0-5]) R[1-5])$')
+PLACE_RE = re.compile(r'^(ATC [1-6]|Rack [1-4]-[1-6]|Tray T([1-9]|1\d|2[0-5]) R[1-5])$')
+
+
+def _tool(v):
+    """'10', 'T10' or 't 10' -> 'T10'; '' -> ''. Hand-load numbers start at 7 (1 to 6 are the ATC pockets)."""
+    v = _clean(v).upper().replace(' ', '')
+    if not v:
+        return ''
+    m = re.fullmatch(r'T?(\d{1,3})', v)
+    if not m or int(m.group(1)) < 7:
+        raise KeyError(f'"{v}" is not a hand-load tool number: use T7 or higher (T1 to T6 are the ATC pockets).')
+    return 'T%d' % int(m.group(1))
 
 
 def _read_store(text):
@@ -248,9 +261,11 @@ def _read_store(text):
 
 
 def _write_store(lines, rows, ret):
-    rows = [x for x in rows if not (x['Place'].startswith('Tray') and not x['Bit'])]
+    rows = [x for x in rows if not (x['Place'].startswith(('Tray', 'Hand')) and not x['Bit'])]
     rows.sort(key=lambda x: _place_key(x['Place']))
     a, b = _table_span(lines, STORE_HEAD)
+    lines[a - 2] = '| ' + ' | '.join(STORE_COLS) + ' |'         # header (adds Tool to an older table)
+    lines[a - 1] = '|' + '---|' * len(STORE_COLS)
     lines[a:b] = ['| ' + ' | '.join(_clean(x.get(c, '')) for c in STORE_COLS) + ' |' for x in rows]
     c, d = _table_span(lines, RET_HEAD)
     lines[c:d] = ['| ' + ' | '.join(_clean(x.get(k, '')) for k in RET_COLS) + ' |' for x in ret]
@@ -337,7 +352,7 @@ def storage_change(d):
             r['Hours'], r['Since'] = '0', today
             msg = f'Bit storage: new {bit} in {place}, old one retired ({reason}) at {ret[-1]["Hours"]} h'
         else:
-            r.update(Bit='', Hours='', Since='', Notes='')
+            r.update(Bit='', Hours='', Since='', Notes='', Tool='')
             msg = f'Bit storage: {bit} retired ({reason}) from {place} at {ret[-1]["Hours"]} h'
         extra['spares'] = sum(1 for x in rows if x is not r and x['Bit'] == bit)
         extra['bit'] = bit
@@ -359,6 +374,9 @@ def storage_change(d):
                 moved_from = src['Place']
                 for k in ('Collet', 'Hours', 'Since'):
                     r[k] = src[k]
+                if not place.startswith('ATC'):
+                    r['Tool'] = src.get('Tool', '')
+                src['Tool'] = ''
                 if not d.get('notes'):
                     r['Notes'] = src['Notes'] if not src['Place'].startswith('ATC') else r['Notes']
                 src.update(Bit='', Hours='', Since='')
@@ -368,7 +386,16 @@ def storage_change(d):
             r['Hours'], r['Since'] = '0', today                 # a new bit
         r['Bit'] = new_bit
         if not new_bit:
-            r.update(Hours='', Since='')
+            r.update(Hours='', Since='', Tool='')
+        if 'tool' in d and new_bit:
+            t = _tool(d['tool'])
+            if t and place.startswith('ATC'):
+                raise KeyError(f'{place} is tool {place[4:]}; a hand-load number is for a bit kept in a rack or the tray.')
+            if t:
+                for o in rows:
+                    if o is not r and o.get('Tool') == t:
+                        o['Tool'] = ''          # one bit per number
+            r['Tool'] = t
         if d.get('collet') is not None and d.get('collet') != '':
             r['Collet'] = _clean(d['collet'])
         if 'notes' in d:
@@ -385,7 +412,9 @@ def storage_change(d):
 
 def add_hours(job, bits, done_path):
     """From the Job Timer: bits = [{tool, name, spindle (ms), run (ms)}]. Adds spindle hours to the
-    bit in each ATC pocket, or the hand-loaded bit for tool numbers above 6. A job is only counted once (its id is kept in done_path)."""
+    bit in each ATC pocket. Hours belong to bits, not tool numbers: T1 to T6 go to the bit in that
+    pocket, a higher number to the bit whose Tool column holds it, wherever that bit is kept.
+    A job is only counted once (its id is kept in done_path)."""
     try:
         done = set(json.load(open(done_path)))
     except (OSError, ValueError):
@@ -394,7 +423,7 @@ def add_hours(job, bits, done_path):
         return dict(ok=True, note='already counted')
     text, sha = fetch(BITS_PATH, fresh=True)
     lines, rows, ret = _read_store(text)
-    parts = []
+    parts, skipped = [], []
     for b in bits:
         try:
             t = int(b.get('tool'))
@@ -403,21 +432,29 @@ def add_hours(job, bits, done_path):
         h = float(b.get('spindle') or 0) / 3600000.0
         if t < 1 or h <= 0:
             continue
-        place = f'ATC {t}' if t <= 6 else f'Hand T{t}'          # above 6 = loaded by hand
-        r = next((x for x in rows if x['Place'] == place), None)
-        if r is None:
-            if t <= 6 or not PLACE_RE.match(place):
+        name = _clean(b.get('name') or '')
+        if t <= 6:                                               # ATC pocket: the bit sitting in it
+            r = next((x for x in rows if x['Place'] == f'ATC {t}'), None)
+            if r is None:
                 continue
-            r = dict(Place=place, Bit='', Collet='', Hours='', Since='', Notes='')
-            rows.append(r)
-        if not r['Bit']:
-            r['Bit'], r['Since'] = _clean(b.get('name') or f'T{t} bit'), datetime.date.today().isoformat()
-            r['Notes'] = (r['Notes'] + ' ' if r['Notes'] else '') + 'name from the job timer'
+            if not r['Bit']:
+                r['Bit'], r['Since'] = name or f'T{t} bit', datetime.date.today().isoformat()
+                r['Notes'] = (r['Notes'] + ' ' if r['Notes'] else '') + 'name from the job timer'
+        else:                                                    # loaded by hand: the bit carrying that number
+            r = next((x for x in rows if x.get('Tool') == f'T{t}' and x['Bit']), None)
+            if r is None:                                        # older catalogue: a Hand T row
+                r = next((x for x in rows if x['Place'] == f'Hand T{t}' and x['Bit']), None)
+            if r is None and name:                               # no number set: the one bit of that name
+                same = [x for x in rows if x['Bit'] == name and not x['Place'].startswith('ATC')]
+                r = same[0] if len(same) == 1 else None
+            if r is None:
+                skipped.append(f'T{t}' + (f' ({name})' if name else '') + f' {h:.2f} h: no bit has that number')
+                continue
         r['Hours'] = '%.2f' % (_hours(r['Hours']) + h)
-        parts.append(f'T{t} {r["Bit"]} +{h:.2f} h')
+        parts.append(f'T{t} {r["Bit"]} ({r["Place"]}) +{h:.2f} h')
     if parts:
         save(BITS_PATH, _write_store(lines, rows, ret), sha,
              f'Bit hours: {"; ".join(parts)} ({job[:60]}) (job timer)')
     done.add(job)
     json.dump(sorted(done)[-500:], open(done_path, 'w'))
-    return dict(ok=True, added=parts)
+    return dict(ok=True, added=parts, skipped=skipped)

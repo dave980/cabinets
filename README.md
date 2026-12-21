@@ -305,8 +305,11 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
   several of the same bit it empties the first one it finds, so use Move to for those. This is the **Storage** table in
   `docs/bit-catalogue.md` (dave980/cnc-control-files); each change is a commit there. Below it, the whole
   bit catalogue, read-only.
-  **Hours:** each bit's spindle-on hours stay with it. The Job Timer panel on the router's WebUI sends each
-  job's spindle time per tool to `/api/bithours`; the app adds it to the bit in that ATC pocket. A bit put
+  **Hand-load tool number:** a bit kept in a rack or the tray can carry a number from T7 up (e.g. T10 for
+  the surfacing cutter), set in its slot. It moves with the bit; one number belongs to one bit at a time.
+  **Hours:** tracked by bit, never by tool number. Each bit's spindle-on hours stay with it. The Job Timer panel on the router's WebUI sends each
+  job's spindle time per tool number to `/api/bithours`; the app adds it to the bit that had that number: the bit
+  in that ATC pocket for T1 to T6, or the bit carrying a hand-load number, wherever it is kept. A bit put
   away in a rack keeps its hours. **Worn out** or **Broken** moves the bit to Retired bits with its hours and the reason, then asks
   whether a new one goes in the same collet (starting at 0 h) or the slot is left empty. If no spare of that
   bit is left in the racks or tray, the app offers to add a backup to the To order list in the bit catalogue.
