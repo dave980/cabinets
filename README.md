@@ -276,6 +276,13 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
 * Image: `ghcr.io/dave980/cabinet-builder:latest`, built by GitHub Actions on every push to main.
 * Unraid: template `Standalone/server/unraid-template.xml`. Port 8077, exports in
   `/mnt/user/cnc/Cabinet CNC`, app data in `/mnt/user/appdata/cabinet-builder`, router `FLUIDNC=192.168.0.23`.
+  To install it: copy the template to `/boot/config/plugins/dockerMan/templates-user/my-cabinet-builder.xml`
+  on the server, then Docker tab, Add Container, pick **cabinet-builder** from the Template list, fill in
+  the GitHub token and Apply.
+* Other Docker hosts: `Standalone/server/docker-compose.yml` has the same settings
+  (`docker compose -f Standalone/server/docker-compose.yml up -d`; put the token in a `.env` file beside it).
+* Image build: `.github/workflows/cabinet-builder-image.yml` builds `Standalone/server/Dockerfile` from the
+  repo root and pushes it to GitHub's container registry (ghcr.io).
 * Open `http://192.168.0.194:8077` at home, or the server's Tailscale address away from home.
   Keep it off the open internet: it has no login.
 * On an iPhone: Safari, Share, Add to Home Screen.
@@ -285,11 +292,17 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
   export that makes offcuts has **Add offcuts to sheet goods**, which lists them as planned.
   Saving needs a GitHub token in the container's `GITHUB_TOKEN` variable: on github.com, Settings,
   Developer settings, Fine-grained tokens, Generate new token, only the cnc-control-files repository,
-  permission Contents: Read and write. Without it the tab is read-only.
+  permission Contents: Read and write. The same token lets the Bits tab save and the Job Timer add bit
+  hours. Without it both tabs are read-only and hours are not recorded.
 * **Bits** tab: **where the bits are**, as tiles: the 6 ATC pockets, the 4 collet racks (Rack 1 top to
-  Rack 4 bottom, slots 1 to 6 from the left, e.g. Rack 2-4) and any bits loose in the bit tray. Search
-  highlights where a bit is; tap a slot to set its bit, collet and notes, or empty it. With "Moved from
-  another place" ticked, the bit's old place is cleared. This is the **Storage** table in
+  Rack 4 bottom, slots 1 to 6 from the left, e.g. Rack 2-4) and the bits loose in the bit tray (25 columns
+  T1 to T25 left to right in blocks of 5, rows R1 back to R5 front, e.g. Tray T5 R2). Only tray places that
+  hold a bit are shown and kept in the file; **Put a bit in the tray** fills an empty one. Search
+  highlights where a bit is; tap a slot to set its bit, collet and notes, or empty it.
+  **Move to:** on a slot that holds a bit, type where it goes (`T5 R2`, `Rack 2-3` or `ATC 4`) and press
+  Move. Its hours, collet and start date go with it and the old place is emptied; the new place must be
+  empty. Saving a bit with "Moved from another place" ticked does the same from the other end, but with
+  several of the same bit it empties the first one it finds, so use Move to for those. This is the **Storage** table in
   `docs/bit-catalogue.md` (dave980/cnc-control-files); each change is a commit there. Below it, the whole
   bit catalogue, read-only.
   **Hours:** each bit's spindle-on hours stay with it. The Job Timer panel on the router's WebUI sends each

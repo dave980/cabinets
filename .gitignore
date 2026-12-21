@@ -2,3 +2,7 @@
 .vscode/
 __pycache__/
 _export_test/
+
+# Docker Compose secrets (GitHub token)
+.env
+**/.env

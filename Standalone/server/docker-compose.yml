@@ -1,0 +1,21 @@
+# Cabinet Builder web app, for Docker hosts other than Unraid (Unraid uses unraid-template.xml).
+# Same settings as the Unraid template. Put the GitHub token in a .env file next to this one:
+#   GITHUB_TOKEN=github_pat_...
+# Start:  docker compose -f Standalone/server/docker-compose.yml up -d
+# Update: docker compose -f Standalone/server/docker-compose.yml pull && docker compose -f Standalone/server/docker-compose.yml up -d
+services:
+  cabinet-builder:
+    image: ghcr.io/dave980/cabinet-builder:latest
+    container_name: cabinet-builder
+    restart: unless-stopped
+    ports:
+      - "8077:8077"            # web page
+    volumes:
+      - "/mnt/user/cnc/Cabinet CNC:/exports"                  # DXF, cut lists and G-code
+      - "/mnt/user/appdata/cabinet-builder:/data"             # batch, last settings, parts lists
+    environment:
+      FLUIDNC: "192.168.0.23"  # FluidNC router for Send to router; blank turns it off
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"  # Contents read/write on dave980/cnc-control-files; blank = read-only
+      TZ: "America/Toronto"
+      PUID: "99"
+      PGID: "100"
