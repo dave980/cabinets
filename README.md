@@ -310,6 +310,9 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
   use, collet, notes and product link. It adds a row to `docs/bit-specs.csv` in cnc-control-files and, if
   you give a place (Rack 1-4, T5 R2 or ATC 4), puts the bit there too. Opening a slot shows the bit's specs
   in one line. To change specs already there, edit `docs/bit-specs.csv` on GitHub (or ask Claude).
+  **Wear colours:** each bit's tile shows its hours against its expected life, the **Life (h)** column of
+  `docs/bit-specs.csv`, and is green under 75 %, yellow from 75 to 100 % and red past it. A bit with no
+  life value gets no colour. Change a model's life in the specs file as you learn how long it lasts.
   **Hand-load tool number:** a bit kept in a rack or the tray can carry a number from T7 up (e.g. T10 for
   the surfacing cutter), set in its slot. It moves with the bit; one number belongs to one bit at a time.
   **Hours:** tracked by bit, never by tool number. Each bit's spindle-on hours stay with it. The Job Timer panel on the router's WebUI sends each

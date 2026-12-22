@@ -308,7 +308,7 @@ def _hours(v):
 
 
 SPEC_COLS = ['Part no.', 'Type', 'Dia (mm)', 'Dia as sold', 'Flutes', 'Cut length (mm)', 'Shank',
-             'Overall length (mm)', 'Angle / tip', 'Coating', 'Max RPM', 'RPM estimated', 'Use for',
+             'Overall length (mm)', 'Angle / tip', 'Coating', 'Max RPM', 'RPM estimated', 'Life (h)', 'Use for',
              'ER20 collet', 'Notes', 'Product page']
 
 

@@ -45,6 +45,8 @@ a{color:var(--acc)}
 .slots{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:3px}
 .slot{border:1px solid var(--line);border-radius:8px;padding:5px 3px;font-size:11px;min-height:46px;background:#fff;text-align:center;overflow-wrap:anywhere;cursor:pointer}
 .slot .n{color:var(--mute);font-size:10px}.slot.e{background:#faf8f5;color:#bbb}.slot.hit{outline:3px solid var(--acc)}
+.slot.ok{background:#e3f4e1;border-color:#4f9a4f}.slot.warn{background:#fdf1c2;border-color:#c99a0e}.slot.over{background:#fbdcd6;border-color:#c8371e;font-weight:600}
+.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
 .md table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 12px;display:block;overflow-x:auto}
 .md th,.md td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
 .md th{background:#f7f3ee}.md h1{font-size:20px}.md h2{font-size:16px;text-transform:none;letter-spacing:0;color:var(--ink);margin:14px 0 6px}
@@ -131,6 +133,7 @@ a{color:var(--acc)}
       <label class="f"><span>Put it in<small>optional: Rack 1-4, T5 R2 (tray) or ATC 4</small></span><input type="text" id="nb_place" placeholder="Rack 1-4"></label>
       <div class="row" style="margin-top:10px"><button class="btn" id="nbsave">Add the bit</button><button class="btn sec" id="nbcancel">Cancel</button></div>
     </div>
+    <div class="mute" style="margin-top:6px">Wear: <span class="lg" style="background:#e3f4e1;border:1px solid #4f9a4f"></span>under 75 % of its life <span class="lg" style="background:#fdf1c2;border:1px solid #c99a0e"></span>75 to 100 % <span class="lg" style="background:#fbdcd6;border:1px solid #c8371e"></span>past its life. Life (h) per bit model is in docs/bit-specs.csv.</div>
     <div class="mute" style="margin-top:6px">Hours = spindle-on time, sent by the Job Timer on the router for the bit in each ATC pocket. They move with the bit.</div>
   </div>
   <div class="card" id="storder" style="display:none"><h2>To order</h2><div id="storderlist"></div></div>
@@ -275,12 +278,14 @@ function md(src){const out=[];const lines=src.split('\n');let i=0;
   return out.join('')}
 let ST=null,stPlace=null;
 async function loadStore(){try{ST=await api('/api/storage');drawStore()}catch(e){toast('Could not read bit storage: '+e.message,9000)}}
+const lifeOf=b=>{const s=(ST.specs||[]).find(x=>x['Part no.']==b);return s?(+s['Life (h)']||0):0};
+const wear=r=>{const L=lifeOf(r.Bit);if(!r.Bit||!L)return '';const f=(+r.Hours||0)/L;return f>=1?'over':f>=.75?'warn':'ok'};
 function drawStore(){const G=$('#stgrid');G.innerHTML='';const q=$('#stfind').value.trim().toLowerCase();
   $('#st_bits').innerHTML='';for(const b of ST.bits)$('#st_bits').append(el('option',{value:b}));
   const by={};for(const r of ST.rows)by[r.Place]=r;
-  const tile=(place,label)=>{const r=by[place]||{Bit:'',Collet:'',Notes:''};const t=el('div',{className:'slot'+(r.Bit?'':' e')+(q&&r.Bit.toLowerCase().includes(q)?' hit':'')},el('div',{className:'n',textContent:label}),el('div',{textContent:(r.Bit||'empty').replace(/^SpeTool /,'')}));
+  const tile=(place,label)=>{const r=by[place]||{Bit:'',Collet:'',Notes:''};const w=wear(r);const t=el('div',{className:'slot'+(r.Bit?'':' e')+(w?' '+w:'')+(q&&r.Bit.toLowerCase().includes(q)?' hit':'')},el('div',{className:'n',textContent:label}),el('div',{textContent:(r.Bit||'empty').replace(/^SpeTool /,'')}));
     if(r.Bit&&r.Tool)t.append(el('div',{className:'n',textContent:r.Tool}));
-    if(r.Bit&&r.Hours)t.append(el('div',{className:'n',textContent:(+r.Hours).toFixed(1)+' h'}));
+    if(r.Bit&&(r.Hours||lifeOf(r.Bit)))t.append(el('div',{className:'n',textContent:(+r.Hours||0).toFixed(1)+(lifeOf(r.Bit)?' / '+lifeOf(r.Bit):'')+' h'}));
     t.title=(r.Collet?r.Collet+' collet. ':'')+r.Notes;t.onclick=()=>stOpen(place,r);return t};
   const grp=(name,places,labels)=>{const d=el('div',{className:'rk'},el('b',{textContent:name}));const g=el('div',{className:'slots'});places.forEach((p,i)=>g.append(tile(p,labels[i])));d.append(g);G.append(d)};
   grp('ATC (tool changer)',[1,2,3,4,5,6].map(i=>'ATC '+i),[1,2,3,4,5,6].map(i=>'T'+i));
@@ -291,7 +296,7 @@ function drawStore(){const G=$('#stgrid');G.innerHTML='';const q=$('#stfind').va
   $('#storder').style.display=ST.orders.length?'':'none';$('#storderlist').innerHTML='';for(const o of ST.orders)$('#storderlist').append(el('div',{className:'item',textContent:o}));
   $('#stret').style.display=ST.retired.length?'':'none';$('#stretlist').innerHTML='';for(const x of ST.retired.slice().reverse())$('#stretlist').append(el('div',{className:'item'},el('div',{className:'t',textContent:x.Bit+' - '+x.Hours+' h'+(x.Reason?', '+x.Reason:'')+(x.Notes&&!/^from /.test(x.Notes)?' ('+x.Notes+')':'')}),el('span',{className:'mute',textContent:(x['In service']||'?')+' to '+x.Retired})))}
 function stOpen(place,r){if(!ST.writable)return toast('Read-only: the app has no GitHub token.');stPlace=place;$('#sttitle').textContent=place||'Put a bit in the tray';
-  $('#st_placerow').style.display=place?'none':'';$('#st_bit').value=r.Bit||'';$('#st_col').value=r.Collet||'';$('#st_notes').value=r.Notes||'';$('#st_hours').textContent=r.Bit?((+r.Hours||0).toFixed(2)+' h on this bit'+(r.Since?', in service since '+r.Since:'')):'';$('#st_wear').style.display=r.Bit?'':'none';$('#st_moverow').style.display=place&&r.Bit?'':'none';$('#st_toolrow').style.display=place&&place.startsWith('ATC')?'none':'';$('#st_tool').value=r.Tool||'';const sp=(ST.specs||[]).find(x=>x['Part no.']==r.Bit);$('#st_spec').textContent=sp?[sp.Type,sp['Dia as sold'],sp['Cut length (mm)']&&sp['Cut length (mm)']+' mm cut',sp['Overall length (mm)']&&sp['Overall length (mm)']+' mm long',sp['Max RPM']&&sp['Max RPM']+' rpm'+(sp['RPM estimated']?' (est.)':'')].filter(Boolean).join(' · '):(r.Bit?'No specs for this bit yet: Add a new bit.':'');$('#st_dest').value='';$('#stform').style.display='';$('#stform').scrollIntoView({behavior:'smooth'})}
+  $('#st_placerow').style.display=place?'none':'';$('#st_bit').value=r.Bit||'';$('#st_col').value=r.Collet||'';$('#st_notes').value=r.Notes||'';$('#st_hours').textContent=r.Bit?((+r.Hours||0).toFixed(2)+' h on this bit'+(r.Since?', in service since '+r.Since:'')):'';$('#st_wear').style.display=r.Bit?'':'none';$('#st_moverow').style.display=place&&r.Bit?'':'none';$('#st_toolrow').style.display=place&&place.startsWith('ATC')?'none':'';$('#st_tool').value=r.Tool||'';const sp=(ST.specs||[]).find(x=>x['Part no.']==r.Bit);$('#st_spec').textContent=sp?[sp.Type,sp['Dia as sold'],sp['Cut length (mm)']&&sp['Cut length (mm)']+' mm cut',sp['Overall length (mm)']&&sp['Overall length (mm)']+' mm long',sp['Max RPM']&&sp['Max RPM']+' rpm'+(sp['RPM estimated']?' (est.)':''),sp['Life (h)']&&'life '+sp['Life (h)']+' h ('+Math.round((+r.Hours||0)/(+sp['Life (h)'])*100)+' % used)'].filter(Boolean).join(' · '):(r.Bit?'No specs for this bit yet: Add a new bit.':'');$('#st_dest').value='';$('#stform').style.display='';$('#stform').scrollIntoView({behavior:'smooth'})}
 async function stSave(empty){let place=stPlace;if(!place){const m=$('#st_place').value.trim().toUpperCase().match(/^T?(\d+)\s*R?(\d+)$/);if(!m)return toast('Tray place like T5 R2');place='Tray T'+(+m[1])+' R'+(+m[2])}
   const body=empty?{place,bit:'',notes:''}:{place,bit:$('#st_bit').value.trim(),collet:$('#st_col').value,notes:$('#st_notes').value.trim(),move:$('#st_move').checked};
   if(!empty&&!place.startsWith('ATC'))body.tool=$('#st_tool').value.trim();
@@ -316,7 +321,7 @@ async function stMoveTo(){const r=ST.rows.find(x=>x.Place==stPlace);if(!r||!r.Bi
   const dest=stDest($('#st_dest').value);if(!dest)return toast('Where to? e.g. T5 R2, Rack 2-3 or ATC 4');
   const d=ST.rows.find(x=>x.Place==dest);if(d&&d.Bit)return toast(dest+' already holds '+d.Bit+'. Empty it or move that bit first.',7000);
   try{ST=await api('/api/storage',{place:dest,bit:r.Bit,move:true,from:stPlace});drawStore();$('#stform').style.display='none';toast('Moved '+r.Bit+' from '+stPlace+' to '+dest)}catch(e){toast(e.message,9000)}}
-const NB=[['Part no.','SpeTool W04024'],['Type','Downcut spiral'],['Dia as sold','1/16"'],['Dia (mm)','1.59'],['Flutes','2'],['Shank','1/4"'],['Cut length (mm)','12.7'],['Overall length (mm)','50.8'],['Angle / tip','60 deg included, R 0.5 mm'],['Coating',''],['Max RPM','18000'],['Use for',''],['ER20 collet','1/4" (6.35)'],['Notes',''],['Product page','https://']];
+const NB=[['Part no.','SpeTool W04024'],['Type','Downcut spiral'],['Dia as sold','1/16"'],['Dia (mm)','1.59'],['Flutes','2'],['Shank','1/4"'],['Cut length (mm)','12.7'],['Overall length (mm)','50.8'],['Angle / tip','60 deg included, R 0.5 mm'],['Coating',''],['Max RPM','18000'],['Life (h)','20 (1/4" spiral), 10 (1/8"), 4 (1/16")'],['Use for',''],['ER20 collet','1/4" (6.35)'],['Notes',''],['Product page','https://']];
 function nbOpen(){if(!ST.writable)return toast('Read-only: the app has no GitHub token.');const F=$('#nbfields');F.innerHTML='';
   for(const[k,ph]of NB){const L=el('label',{className:'f'});L.append(el('span',{textContent:k}));const i=el('input',{type:'text',placeholder:ph});i.dataset.k=k;if(k=='Part no.')i.setAttribute('list','st_bits');L.append(i);F.append(L);
     if(k=='Max RPM'){const C=el('label',{className:'f'});C.append(el('span',{textContent:'RPM is an estimate'}));const c=el('input',{type:'checkbox',id:'nb_est'});C.append(c);F.append(C)}}
