@@ -123,7 +123,14 @@ a{color:var(--acc)}
   <div class="card"><h2>Where the bits are</h2>
     <input type="text" id="stfind" placeholder="Find a bit, e.g. W04019 or V" style="width:100%;margin-bottom:8px">
     <div id="stgrid"></div>
-    <div class="row" style="margin-top:8px"><button class="btn sec" id="sttray">Put a bit in the tray</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn sec" id="sttray">Put a bit in the tray</button><button class="btn sec" id="nbopen">Add a new bit</button></div>
+    <div id="nbform" style="display:none;margin-top:12px;border-top:1px solid #ccc;padding-top:10px">
+      <h3 style="margin:0 0 6px">Add a new bit</h3>
+      <div class="mute" style="margin-bottom:8px">Goes in docs/bit-specs.csv on GitHub. Only the part number is needed; fill in what you know.</div>
+      <div id="nbfields"></div>
+      <label class="f"><span>Put it in<small>optional: Rack 1-4, T5 R2 (tray) or ATC 4</small></span><input type="text" id="nb_place" placeholder="Rack 1-4"></label>
+      <div class="row" style="margin-top:10px"><button class="btn" id="nbsave">Add the bit</button><button class="btn sec" id="nbcancel">Cancel</button></div>
+    </div>
     <div class="mute" style="margin-top:6px">Hours = spindle-on time, sent by the Job Timer on the router for the bit in each ATC pocket. They move with the bit.</div>
   </div>
   <div class="card" id="storder" style="display:none"><h2>To order</h2><div id="storderlist"></div></div>
@@ -135,6 +142,7 @@ a{color:var(--acc)}
     <label class="f"><span>Collet<small>Inch collets for inch shanks (1/4" = 6.35 mm, 1/8" = 3.175 mm). A metric ER20 grips its marked size down to 1 mm under, so a 1/4" shank needs a 7 mm one, not 6 mm.</small></span><select id="st_col"><option></option><optgroup label="Inch"><option>1/8"</option><option>1/4"</option><option>3/8"</option><option>1/2"</option></optgroup><optgroup label="Metric (ER20 marked size)"><option>3 mm</option><option>3.5 mm</option><option>4 mm</option><option>5 mm</option><option>6 mm</option><option>7 mm</option><option>8 mm</option><option>10 mm</option><option>13 mm</option></optgroup></select></label>
     <label class="f" id="st_toolrow"><span>Hand-load tool number<small>T7 and up, only for a bit you load by hand (e.g. T10). Hours from a job that uses that number go to this bit, wherever it is kept, and the number moves with it. Blank = none.</small></span><input type="text" id="st_tool" placeholder="T10"></label>
     <label class="f"><span>Notes</span><input type="text" id="st_notes"></label>
+    <div class="mute" id="st_spec" style="padding:2px 0"></div>
     <div class="mute" id="st_hours" style="padding:6px 0"></div>
     <div id="st_moverow"><label class="f"><span>Move to<small>an empty place: T5 R2 (tray), Rack 2-3 or ATC 4. Hours, collet and start date go with the bit.</small></span><input type="text" id="st_dest" placeholder="T5 R2"></label>
       <div class="row" style="margin-bottom:10px"><button class="btn" id="stmoveto">Move</button></div></div>
@@ -283,7 +291,7 @@ function drawStore(){const G=$('#stgrid');G.innerHTML='';const q=$('#stfind').va
   $('#storder').style.display=ST.orders.length?'':'none';$('#storderlist').innerHTML='';for(const o of ST.orders)$('#storderlist').append(el('div',{className:'item',textContent:o}));
   $('#stret').style.display=ST.retired.length?'':'none';$('#stretlist').innerHTML='';for(const x of ST.retired.slice().reverse())$('#stretlist').append(el('div',{className:'item'},el('div',{className:'t',textContent:x.Bit+' - '+x.Hours+' h'+(x.Reason?', '+x.Reason:'')+(x.Notes&&!/^from /.test(x.Notes)?' ('+x.Notes+')':'')}),el('span',{className:'mute',textContent:(x['In service']||'?')+' to '+x.Retired})))}
 function stOpen(place,r){if(!ST.writable)return toast('Read-only: the app has no GitHub token.');stPlace=place;$('#sttitle').textContent=place||'Put a bit in the tray';
-  $('#st_placerow').style.display=place?'none':'';$('#st_bit').value=r.Bit||'';$('#st_col').value=r.Collet||'';$('#st_notes').value=r.Notes||'';$('#st_hours').textContent=r.Bit?((+r.Hours||0).toFixed(2)+' h on this bit'+(r.Since?', in service since '+r.Since:'')):'';$('#st_wear').style.display=r.Bit?'':'none';$('#st_moverow').style.display=place&&r.Bit?'':'none';$('#st_toolrow').style.display=place&&place.startsWith('ATC')?'none':'';$('#st_tool').value=r.Tool||'';$('#st_dest').value='';$('#stform').style.display='';$('#stform').scrollIntoView({behavior:'smooth'})}
+  $('#st_placerow').style.display=place?'none':'';$('#st_bit').value=r.Bit||'';$('#st_col').value=r.Collet||'';$('#st_notes').value=r.Notes||'';$('#st_hours').textContent=r.Bit?((+r.Hours||0).toFixed(2)+' h on this bit'+(r.Since?', in service since '+r.Since:'')):'';$('#st_wear').style.display=r.Bit?'':'none';$('#st_moverow').style.display=place&&r.Bit?'':'none';$('#st_toolrow').style.display=place&&place.startsWith('ATC')?'none':'';$('#st_tool').value=r.Tool||'';const sp=(ST.specs||[]).find(x=>x['Part no.']==r.Bit);$('#st_spec').textContent=sp?[sp.Type,sp['Dia as sold'],sp['Cut length (mm)']&&sp['Cut length (mm)']+' mm cut',sp['Overall length (mm)']&&sp['Overall length (mm)']+' mm long',sp['Max RPM']&&sp['Max RPM']+' rpm'+(sp['RPM estimated']?' (est.)':'')].filter(Boolean).join(' · '):(r.Bit?'No specs for this bit yet: Add a new bit.':'');$('#st_dest').value='';$('#stform').style.display='';$('#stform').scrollIntoView({behavior:'smooth'})}
 async function stSave(empty){let place=stPlace;if(!place){const m=$('#st_place').value.trim().toUpperCase().match(/^T?(\d+)\s*R?(\d+)$/);if(!m)return toast('Tray place like T5 R2');place='Tray T'+(+m[1])+' R'+(+m[2])}
   const body=empty?{place,bit:'',notes:''}:{place,bit:$('#st_bit').value.trim(),collet:$('#st_col').value,notes:$('#st_notes').value.trim(),move:$('#st_move').checked};
   if(!empty&&!place.startsWith('ATC'))body.tool=$('#st_tool').value.trim();
@@ -308,6 +316,16 @@ async function stMoveTo(){const r=ST.rows.find(x=>x.Place==stPlace);if(!r||!r.Bi
   const dest=stDest($('#st_dest').value);if(!dest)return toast('Where to? e.g. T5 R2, Rack 2-3 or ATC 4');
   const d=ST.rows.find(x=>x.Place==dest);if(d&&d.Bit)return toast(dest+' already holds '+d.Bit+'. Empty it or move that bit first.',7000);
   try{ST=await api('/api/storage',{place:dest,bit:r.Bit,move:true,from:stPlace});drawStore();$('#stform').style.display='none';toast('Moved '+r.Bit+' from '+stPlace+' to '+dest)}catch(e){toast(e.message,9000)}}
+const NB=[['Part no.','SpeTool W04024'],['Type','Downcut spiral'],['Dia as sold','1/16"'],['Dia (mm)','1.59'],['Flutes','2'],['Shank','1/4"'],['Cut length (mm)','12.7'],['Overall length (mm)','50.8'],['Angle / tip','60 deg included, R 0.5 mm'],['Coating',''],['Max RPM','18000'],['Use for',''],['ER20 collet','1/4" (6.35)'],['Notes',''],['Product page','https://']];
+function nbOpen(){if(!ST.writable)return toast('Read-only: the app has no GitHub token.');const F=$('#nbfields');F.innerHTML='';
+  for(const[k,ph]of NB){const L=el('label',{className:'f'});L.append(el('span',{textContent:k}));const i=el('input',{type:'text',placeholder:ph});i.dataset.k=k;if(k=='Part no.')i.setAttribute('list','st_bits');L.append(i);F.append(L);
+    if(k=='Max RPM'){const C=el('label',{className:'f'});C.append(el('span',{textContent:'RPM is an estimate'}));const c=el('input',{type:'checkbox',id:'nb_est'});C.append(c);F.append(C)}}
+  $('#nb_place').value='';$('#nbform').style.display='';$('#nbform').scrollIntoView({behavior:'smooth'});F.querySelector('input').focus()}
+async function nbSave(){const d={};for(const i of $('#nbfields').querySelectorAll('input[data-k]'))d[i.dataset.k]=i.value.trim();
+  if(!d['Part no.'])return toast('Give the part number.');d['RPM estimated']=$('#nb_est').checked;
+  const pl=$('#nb_place').value.trim();if(pl){const dest=stDest(pl);if(!dest)return toast('Where? e.g. Rack 1-4, T5 R2 or ATC 4');d.place=dest}
+  try{ST=await api('/api/bitspecs',d);drawStore();$('#nbform').style.display='none';toast('Added '+d['Part no.']+(d.place?' in '+d.place:''))}catch(e){toast(e.message,9000)}}
+$('#nbopen').onclick=nbOpen;$('#nbsave').onclick=nbSave;$('#nbcancel').onclick=()=>{$('#nbform').style.display='none'};
 $('#stmoveto').onclick=stMoveTo;$('#st_dest').onkeydown=e=>{if(e.key=='Enter')stMoveTo()};
 $('#stsave').onclick=()=>stSave(false);$('#stempty').onclick=()=>stSave(true);$('#stcancel').onclick=()=>{$('#stform').style.display='none'};
 $('#sttray').onclick=()=>stOpen(null,{});$('#stfind').oninput=()=>ST&&drawStore();

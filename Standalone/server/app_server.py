@@ -321,6 +321,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {'folder': name, 'summary': msg, 'files': sorted(os.listdir(folder))})
             if p == '/api/storage':
                 return self._send(200, INV.storage_change(d))
+            if p == '/api/bitspecs':
+                return self._send(200, INV.add_bit(d))
             if p == '/api/bithours':
                 return self._send(200, INV.add_hours(_clean_job(d.get('job', '')), d.get('bits') or [],
                                                       os.path.join(DATA, 'bithours_done.json')))

@@ -305,6 +305,11 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
   several of the same bit it empties the first one it finds, so use Move to for those. This is the **Storage** table in
   `docs/bit-catalogue.md` (dave980/cnc-control-files); each change is a commit there. Below it, the whole
   bit catalogue, read-only.
+  **Add a new bit:** a form for a bit model you don't have yet: part number (a bare SpeTool code like
+  W04024 gets "SpeTool" in front), type, sizes, lengths, angle, coating, max RPM (tick if it's an estimate),
+  use, collet, notes and product link. It adds a row to `docs/bit-specs.csv` in cnc-control-files and, if
+  you give a place (Rack 1-4, T5 R2 or ATC 4), puts the bit there too. Opening a slot shows the bit's specs
+  in one line. To change specs already there, edit `docs/bit-specs.csv` on GitHub (or ask Claude).
   **Hand-load tool number:** a bit kept in a rack or the tray can carry a number from T7 up (e.g. T10 for
   the surfacing cutter), set in its slot. It moves with the bit; one number belongs to one bit at a time.
   **Hours:** tracked by bit, never by tool number. Each bit's spindle-on hours stay with it. The Job Timer panel on the router's WebUI sends each

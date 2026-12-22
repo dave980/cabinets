@@ -15,6 +15,7 @@ Settings (environment variables):
 import base64
 import csv
 import datetime
+import io
 import json
 import os
 import re
@@ -26,6 +27,7 @@ BRANCH = os.environ.get('GITHUB_BRANCH', 'main')
 API = os.environ.get('GITHUB_API', 'https://api.github.com').rstrip('/')
 INV_PATH = 'docs/sheet-goods-inventory.md'
 BITS_PATH = 'docs/bit-catalogue.md'
+SPECS_PATH = 'docs/bit-specs.csv'       # one row per bit model (sizes, RPM, uses, link)
 COLS = ['ID', 'Material', 'Thickness', 'Size mm', 'Size in', 'Status', 'From', 'Notes']
 USED_COLS = ['ID', 'Used for', 'Date']
 STOCK_HEAD = '## On hand and planned'
@@ -305,12 +307,58 @@ def _hours(v):
         return 0.0
 
 
+SPEC_COLS = ['Part no.', 'Type', 'Dia (mm)', 'Dia as sold', 'Flutes', 'Cut length (mm)', 'Shank',
+             'Overall length (mm)', 'Angle / tip', 'Coating', 'Max RPM', 'RPM estimated', 'Use for',
+             'ER20 collet', 'Notes', 'Product page']
+
+
+def _specs(fresh=False):
+    """(rows, header, sha) of docs/bit-specs.csv; no file yet = no rows."""
+    try:
+        text, sha = fetch(SPECS_PATH, fresh=fresh)
+    except Exception:
+        return [], SPEC_COLS, None
+    rd = csv.DictReader(io.StringIO(text))
+    return [r for r in rd if (r.get('Part no.') or '').strip()], rd.fieldnames or SPEC_COLS, sha
+
+
 def storage_state():
     text, _ = fetch(BITS_PATH)
     lines, rows, ret = _read_store(text)
-    names = sorted(bit_names(text) | {r['Bit'] for r in rows if r['Bit']})
-    return dict(rows=rows, retired=ret, orders=_orders(lines), bits=names, writable=bool(token()),
-                url=f'https://github.com/{REPO}/blob/{BRANCH}/{BITS_PATH}')
+    specs, _, _ = _specs()
+    names = sorted(bit_names(text) | {r['Bit'] for r in rows if r['Bit']} | {x['Part no.'] for x in specs})
+    return dict(rows=rows, retired=ret, orders=_orders(lines), bits=names, specs=specs, writable=bool(token()),
+                url=f'https://github.com/{REPO}/blob/{BRANCH}/{BITS_PATH}',
+                specs_url=f'https://github.com/{REPO}/blob/{BRANCH}/{SPECS_PATH}')
+
+
+def add_bit(d):
+    """Add a bit model to docs/bit-specs.csv (one row of SPEC_COLS), then, if a place is given, put it
+    there like storage_change set (with collet and hand-load tool number)."""
+    pn = _clean(d.get('Part no.', ''))
+    if not pn:
+        raise KeyError('Give the part number (e.g. SpeTool W04024).')
+    if re.fullmatch(r'[WAM]\d{5}', pn, re.I):
+        pn = 'SpeTool ' + pn.upper()
+    specs, head, sha = _specs(fresh=True)
+    if any(x['Part no.'].strip().lower() == pn.lower() for x in specs):
+        raise KeyError(f'{pn} is already in the bit specs.')
+    link = _clean(d.get('Product page', ''))
+    if link and not link.startswith('https://'):
+        raise KeyError('The product page link must start with https://')
+    row = {c: _clean(d.get(c, '')).replace('\u00b0', ' deg') for c in head}
+    row.update({'Part no.': pn, 'Product page': link,
+                'RPM estimated': 'yes' if d.get('RPM estimated') in (True, 'yes', 'on', '1') else ''})
+    out = io.StringIO()
+    w = csv.DictWriter(out, fieldnames=head, lineterminator='\n', extrasaction='ignore')
+    w.writeheader()
+    w.writerows(specs + [row])
+    save(SPECS_PATH, out.getvalue(), sha, f'Bit specs: add {pn} (Cabinet Builder web app)')
+    place = _clean(d.get('place', ''))
+    if place:
+        return storage_change({'place': place, 'bit': pn, 'collet': d.get('collet', ''),
+                               'tool': d.get('tool', ''), 'notes': ''})
+    return storage_state()
 
 
 def storage_change(d):
