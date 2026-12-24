@@ -301,7 +301,7 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
   tray places that hold a bit are kept in the file. Search
   highlights where a bit is; tap a slot to set its bit, collet and notes, or empty it.
   **Move to:** on a slot that holds a bit, type where it goes (`T5 R2`, `Rack 2-3` or `ATC 4`) and press
-  Move. Its hours, collet and start date go with it and the old place is emptied; the new place must be
+  Move, or press **Pick the slot on the diagram** and tap an empty slot (tray, rack or tool changer). Its hours, collet and start date go with it and the old place is emptied; the new place must be
   empty. Saving a bit with "Moved from another place" ticked does the same from the other end, but with
   several of the same bit it empties the first one it finds, so use Move to for those. This is the **Storage** table in
   `docs/bit-catalogue.md` (dave980/cnc-control-files); each change is a commit there. Below it, the whole

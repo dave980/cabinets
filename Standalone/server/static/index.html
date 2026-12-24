@@ -47,6 +47,8 @@ a{color:var(--acc)}
 .slots.tr{grid-template-columns:repeat(5,1fr)}.tr .slot{min-height:40px}
 .slot .n{color:var(--mute);font-size:10px}.slot.e{background:#faf8f5;color:#bbb}.slot.hit{outline:3px solid var(--acc)}
 .slot.ok{background:#e3f4e1;border-color:#4f9a4f}.slot.warn{background:#fdf1c2;border-color:#c99a0e}.slot.over{background:#fbdcd6;border-color:#c8371e;font-weight:600}
+.picking .slot.e{border:2px dashed var(--acc);background:#fff;color:var(--acc)}.picking .slot:not(.e){opacity:.45}.picking .slot.src{opacity:1;outline:3px solid var(--acc)}
+#stpick{display:none;position:sticky;top:calc(86px + env(safe-area-inset-top));z-index:4;background:var(--acc);color:#fff;border-radius:10px;padding:8px 12px;margin-bottom:8px;align-items:center;gap:10px}#stpick span{flex:1}
 .lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
 .md table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 12px;display:block;overflow-x:auto}
 .md th,.md td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
@@ -125,6 +127,8 @@ a{color:var(--acc)}
 <section id="bits">
   <div class="card"><h2>Where the bits are</h2>
     <input type="text" id="stfind" placeholder="Find a bit, e.g. W04019 or V" style="width:100%;margin-bottom:8px">
+    <div class="mute">Tap an empty slot to put a bit in it. Tap a bit to change it, move it or load it in the tool changer.</div>
+    <div id="stpick"><span></span><button class="btn sec" id="stpickx" style="padding:6px 12px">Cancel</button></div>
     <div id="stgrid"></div>
     <div class="row" style="margin-top:8px"><button class="btn sec" id="sttray">Put a bit in the tray</button><button class="btn sec" id="nbopen">Add a new bit</button></div>
     <div id="nbform" style="display:none;margin-top:12px;border-top:1px solid #ccc;padding-top:10px">
@@ -149,7 +153,7 @@ a{color:var(--acc)}
     <div class="mute" id="st_spec" style="padding:2px 0"></div>
     <div class="mute" id="st_hours" style="padding:6px 0"></div>
     <div id="st_moverow"><label class="f"><span>Move to<small>an empty place: T5 R2 (tray), Rack 2-3 or ATC 4. Hours, collet and start date go with the bit.</small></span><input type="text" id="st_dest" placeholder="T5 R2"></label>
-      <div class="row" style="margin-bottom:10px"><button class="btn" id="stmoveto">Move</button></div></div>
+      <div class="row" style="margin-bottom:10px"><button class="btn" id="stmoveto">Move</button><button class="btn sec" id="stpickgo">Pick the slot on the diagram</button></div></div>
     <label class="f"><span>Moved from another place<small>clears the place it was in before</small></span><input type="checkbox" id="st_move" checked></label>
     <div class="row" style="margin-top:10px"><button class="btn" id="stsave">Save</button><button class="btn sec" id="stempty">Empty this slot</button><button class="btn sec" id="stcancel">Cancel</button></div>
     <div class="row" id="st_wear" style="margin-top:8px"><button class="btn sec" id="stworn">Worn out</button><button class="btn sec" id="stbroken" style="color:var(--bad)">Broken</button></div>
@@ -277,7 +281,7 @@ function md(src){const out=[];const lines=src.split('\n');let i=0;
     if(l.trim()){let p=[];while(i<lines.length&&lines[i].trim()&&!/^(#|\||\s*[-*] )/.test(lines[i])){p.push(lines[i]);i++}out.push('<p>'+mdInline(p.join(' '))+'</p>');continue}
     i++}
   return out.join('')}
-let ST=null,stPlace=null;
+let ST=null,stPlace=null,stPick=null;
 async function loadStore(){try{ST=await api('/api/storage');drawStore()}catch(e){toast('Could not read bit storage: '+e.message,9000)}}
 const lifeOf=b=>{const s=(ST.specs||[]).find(x=>x['Part no.']==b);return s?(+s['Life (h)']||0):0};
 const wear=r=>{const L=lifeOf(r.Bit);if(!r.Bit||!L)return '';const f=(+r.Hours||0)/L;return f>=1?'over':f>=.75?'warn':'ok'};
@@ -287,7 +291,7 @@ function drawStore(){const G=$('#stgrid');G.innerHTML='';const q=$('#stfind').va
   const tile=(place,label)=>{const r=by[place]||{Bit:'',Collet:'',Notes:''};const w=wear(r);const t=el('div',{className:'slot'+(r.Bit?'':' e')+(w?' '+w:'')+(q&&r.Bit.toLowerCase().includes(q)?' hit':'')},el('div',{className:'n',textContent:label}),el('div',{textContent:(r.Bit||'empty').replace(/^SpeTool /i,'')}));
     if(r.Bit&&r.Tool)t.append(el('div',{className:'n',textContent:r.Tool}));
     if(r.Bit&&(r.Hours||lifeOf(r.Bit)))t.append(el('div',{className:'n',textContent:(+r.Hours||0).toFixed(1)+(lifeOf(r.Bit)?' / '+lifeOf(r.Bit):'')+' h'}));
-    t.title=(r.Collet?r.Collet+' collet. ':'')+r.Notes;t.onclick=()=>stOpen(place,r);return t};
+    t.title=(r.Collet?r.Collet+' collet. ':'')+r.Notes;if(place==stPick)t.className+=' src';t.onclick=()=>stPick?stPicked(place):stOpen(place,r);return t};
   const grp=(name,places,labels)=>{const d=el('div',{className:'rk'},el('b',{textContent:name}));const g=el('div',{className:'slots'});places.forEach((p,i)=>g.append(tile(p,labels[i])));d.append(g);G.append(d)};
   grp('ATC (tool changer)',[1,2,3,4,5,6].map(i=>'ATC '+i),[1,2,3,4,5,6].map(i=>'T'+i));
   const hand=ST.rows.filter(r=>r.Place.startsWith('Hand')).map(r=>r.Place);if(hand.length)grp('Loaded by hand',hand,hand.map(p=>p.slice(5)));
@@ -320,6 +324,13 @@ function stDest(t){t=t.trim().toUpperCase().replace(/\s+/g,' ');let m;
   if((m=t.match(/^(?:RACK\s?)?([1-4])\s?-\s?([1-6])$/)))return 'Rack '+m[1]+'-'+m[2];
   if((m=t.match(/^(?:TRAY\s?)?T?(\d{1,2})[\s,]*R?(\d)$/)))return 'Tray T'+(+m[1])+' R'+(+m[2]);
   return ''}
+// move by tapping: the bit in stPick goes to the empty slot tapped next
+function stPickSet(p){stPick=p;$('#stgrid').classList.toggle('picking',!!p);$('#stpick').style.display=p?'flex':'none';
+  if(p){const r=ST.rows.find(x=>x.Place==p);$('#stpick span').textContent='Tap an empty slot for '+r.Bit+' (from '+p+')';$('#stform').style.display='none';window.scrollTo({top:0,behavior:'smooth'})}drawStore()}
+async function stPicked(dest){const from=stPick;if(dest==from)return stPickSet(null);
+  const r=ST.rows.find(x=>x.Place==from),d=ST.rows.find(x=>x.Place==dest);
+  if(!r||!r.Bit)return stPickSet(null);if(d&&d.Bit)return toast(dest+' already holds '+d.Bit+'. Tap an empty slot, or move that bit first.',7000);
+  stPickSet(null);try{ST=await api('/api/storage',{place:dest,bit:r.Bit,move:true,from});drawStore();toast('Moved '+r.Bit+' from '+from+' to '+dest)}catch(e){toast(e.message,9000)}}
 async function stMoveTo(){const r=ST.rows.find(x=>x.Place==stPlace);if(!r||!r.Bit)return;
   const dest=stDest($('#st_dest').value);if(!dest)return toast('Where to? e.g. T5 R2, Rack 2-3 or ATC 4');
   const d=ST.rows.find(x=>x.Place==dest);if(d&&d.Bit)return toast(dest+' already holds '+d.Bit+'. Empty it or move that bit first.',7000);
@@ -334,7 +345,7 @@ async function nbSave(){const d={};for(const i of $('#nbfields').querySelectorAl
   const pl=$('#nb_place').value.trim();if(pl){const dest=stDest(pl);if(!dest)return toast('Where? e.g. Rack 1-4, T5 R2 or ATC 4');d.place=dest}
   try{ST=await api('/api/bitspecs',d);drawStore();$('#nbform').style.display='none';toast('Added '+d['Part no.']+(d.place?' in '+d.place:''))}catch(e){toast(e.message,9000)}}
 $('#nbopen').onclick=nbOpen;$('#nbsave').onclick=nbSave;$('#nbcancel').onclick=()=>{$('#nbform').style.display='none'};
-$('#stmoveto').onclick=stMoveTo;$('#st_dest').onkeydown=e=>{if(e.key=='Enter')stMoveTo()};
+$('#stmoveto').onclick=stMoveTo;$('#stpickgo').onclick=()=>stPickSet(stPlace);$('#stpickx').onclick=()=>stPickSet(null);$('#st_dest').onkeydown=e=>{if(e.key=='Enter')stMoveTo()};
 $('#stsave').onclick=()=>stSave(false);$('#stempty').onclick=()=>stSave(true);$('#stcancel').onclick=()=>{$('#stform').style.display='none'};
 $('#sttray').onclick=()=>stOpen(null,{});$('#stfind').oninput=()=>ST&&drawStore();
 async function loadBits(){loadStore();try{const b=await api('/api/bits');$('#bitsmd').innerHTML=md(b.md);$('#bitsnote').innerHTML='The master list in cnc-control-files. <a target="_blank" href="'+b.url+'">Open on GitHub</a>'}catch(e){toast('Could not read the bit catalogue: '+e.message,9000)}}
