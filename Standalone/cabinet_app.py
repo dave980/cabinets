@@ -145,6 +145,54 @@ def interference(built, step=0.2, min_cc=0.01):
     return out
 
 
+def _panel_faces(body, world):
+    """Faces of a box-shaped panel with through cuts that open onto its edge taken out
+    (kick notches and the like), so the preview shows them. None when the body isn't a plain
+    box or nothing is cut away."""
+    p = body.base
+    if p.shape[0] != 'poly':
+        return None
+    ring = p.shape[1]
+    if len(ring) != 4 or len({round(q[0], 5) for q in ring}) != 2 or len({round(q[1], 5) for q in ring}) != 2:
+        return None
+    lo, hi = p.bbox()
+    dims = [hi[n] - lo[n] for n in range(3)]
+    t = dims.index(min(dims))                          # thickness direction
+    i, j = (t + 1) % 3, (t + 2) % 3
+    base = (lo[i], lo[j], hi[i], hi[j])
+    rects = []
+    for c in body.cuts:
+        if c.shape[0] != 'poly':
+            continue
+        clo, chi = c.bbox()
+        if clo[t] > lo[t] + 1e-6 or chi[t] < hi[t] - 1e-6:
+            continue                                   # not through the panel
+        r = (max(clo[i], base[0]), max(clo[j], base[1]), min(chi[i], base[2]), min(chi[j], base[3]))
+        if r[2] - r[0] > 1e-6 and r[3] - r[1] > 1e-6:
+            on_edge = r[0] <= base[0] + 1e-6 or r[1] <= base[1] + 1e-6 or r[2] >= base[2] - 1e-6 \
+                or r[3] >= base[3] - 1e-6
+            if on_edge:
+                rects.append(r)
+    if not rects:
+        return None
+    import flatten
+    loop, _ = flatten._rect_union_outline(base, rects)
+    if not loop:
+        return None
+
+    def pt(a, b, c):
+        v = [0.0, 0.0, 0.0]
+        v[i], v[j], v[t] = a, b, c
+        x, y, z = world(*v)
+        return x / 2.54, y / 2.54, z / 2.54
+    bot = [pt(a, b, lo[t]) for a, b in loop]
+    top = [pt(a, b, hi[t]) for a, b in loop]
+    faces = [bot[::-1], top]
+    for k in range(len(loop)):
+        faces.append([bot[k], bot[(k + 1) % len(loop)], top[(k + 1) % len(loop)], top[k]])
+    return faces
+
+
 def boxes(built):
     """[(name, kind, [8 world corners in inches] or polygon prism)] for the preview.
     Each entry: (name, colour key, faces) with faces = lists of (x, y, z) in inches."""
@@ -169,6 +217,7 @@ def boxes(built):
         n = len(ring)
         for i in range(n):
             faces.append([bot[i], bot[(i + 1) % n], top[(i + 1) % n], top[i]])
+        faces = _panel_faces(b, w) or faces
         name = occ.component.name
         low = name.lower()
         kind = ('front' if any(k in low for k in ('door', 'front', 'blind panel')) and 'rail' not in low

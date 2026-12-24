@@ -848,6 +848,12 @@ def run(_context: str):
         occ = root.occurrences.addNewComponent(adsk.core.Matrix3D.create())
         sc = occ.component
         O, Bt = f'Section{i}Opening', f'Section{i}Bottom'
+        # full overlay: the lowest front comes down over the bottom panel's edge, and with no top
+        # panel the highest front goes up over the front top rail's edge (on the floor, the lowest
+        # front stays clear of the floor)
+        fz0 = 'BaseKickHeight + DoorGap / 2' if (i == n and not FLOOR) else f'{Bt} + DoorGap / 2'
+        ftop = 'BaseHeight - DoorGap / 2' if (i == 1 and not TOP) else f'{Bt} + {O} - DoorGap / 2'
+        fh = f'( {ftop} ) - ( {fz0} )'
 
         if kind == 'drawer':
             sc.name = f'Drawer {i}'
@@ -866,8 +872,7 @@ def run(_context: str):
             b.part(sc, f'{tag} Bottom', f'{bx0} + {t} - {gd} + wiggle', f'{bw} - 2 * {t} + 2 * ( {gd} - wiggle )',
                    f'{by0} + {t} - {gd} + wiggle', f'{bd} - 2 * {t} + 2 * ( {gd} - wiggle )',
                    f'{gz} + wiggle / 2', 'DrawerBottomThick')
-            b.part(sc, f'{tag} Door', '0 in', 'BaseWidth', '-BasePlyThick', 'BasePlyThick',
-                   f'{Bt} + DoorGap / 2', f'{O} - DoorGap')
+            b.part(sc, f'{tag} Door', '0 in', 'BaseWidth', '-BasePlyThick', 'BasePlyThick', fz0, fh)
             # slide screw holes: drawer box sides
             sz = f'Section{i}SlideZ'
             dh = [(f'{by0} + DrawerSlideDrawerHole{k}', sz) for k in (1, 2, 3)]
@@ -881,24 +886,23 @@ def run(_context: str):
             b.holes(right, right_b, f'Slide holes D{i}', ch, 'BaseWidth - BasePlyThick', 'CarcassSlidePilotDepth',
                     'CarcassSlidePilotDia')
             summary.append(f'{i}: drawer, opening {b.ev(O) / inch:.3f}", box {b.ev(bh) / inch:.3f}" tall')
-            edge_cm += 2 * (b.ev('BaseWidth') + b.ev(f'{O} - DoorGap'))
+            edge_cm += 2 * (b.ev('BaseWidth') + b.ev(fh))
             n_drawers += 1
             b.group(start, f'Drawer {i}')
             continue
 
         if kind == 'false':
             sc.name = f'False Front {i}'
-            b.part(sc, f'F{i} False Front', '0 in', 'BaseWidth', '-BasePlyThick', 'BasePlyThick',
-                   f'{Bt} + DoorGap / 2', f'{O} - DoorGap')
+            b.part(sc, f'F{i} False Front', '0 in', 'BaseWidth', '-BasePlyThick', 'BasePlyThick', fz0, fh)
             summary.append(f'{i}: false front, opening {b.ev(O) / inch:.3f}"')
             n_false += 1
-            edge_cm += 2 * (b.ev('BaseWidth') + b.ev(f'{O} - DoorGap'))
+            edge_cm += 2 * (b.ev('BaseWidth') + b.ev(fh))
             b.group(start, f'False Front {i}')
             continue
 
         # ----- door section -----
         sc.name = f'Door Section {i}'
-        dz0, dh = f'( {Bt} + DoorGap / 2 )', f'( {O} - DoorGap )'
+        dz0, dh = f'( {fz0} )', f'( {fh} )'
         if BLIND:
             # one door on the open side, hinged on that side; a fixed blind panel over the rest
             if open_side == 'right':
