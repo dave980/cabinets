@@ -243,7 +243,22 @@ def export(builts, mode='rip', sheet_w=None, sheet_l=None, out_dir=None, gcode=N
             ex._safe(builts[0].label) if len(builts) == 1 else f'Batch of {len(builts)}')
         out_dir = os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet CNC',
                                f'{stem} {datetime.datetime.now():%Y-%m-%d %H%M}')
-    return ex.export(designs, mode, sheet_w, sheet_l, out_dir, gcode)
+    folder, msg = ex.export(designs, mode, sheet_w, sheet_l, out_dir, gcode)
+    # assembly instructions, one PDF per cabinet
+    import assembly
+    made, seen = [], {}
+    for b in builts:
+        name = ex._safe(b.label.replace('"', ' in'))
+        seen[name] = seen.get(name, 0) + 1
+        if seen[name] > 1 or sum(1 for x in builts if ex._safe(x.label.replace('"', ' in')) == name) > 1:
+            name += f' ({seen[name]})'
+        try:
+            made.append(os.path.basename(assembly.build_pdf(b, boxes(b), os.path.join(folder, f'{name} - assembly.pdf'))))
+        except Exception as e:                       # never lose the cut files over the instructions
+            msg += f'\nAssembly instructions for {b.label} could not be made: {e}'
+    if made:
+        msg += '\nAssembly instructions: ' + ', '.join(made)
+    return folder, msg
 
 
 def _parse_args(argv):

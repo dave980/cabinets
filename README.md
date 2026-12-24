@@ -247,6 +247,15 @@ It asks whether the tool changer stays on the bed (sheet ripped to about 1150 mm
 
 Edge holes (confirmat pilots into panel edges) can't be drilled on a flatbed: clamp the joint and drill through the face hole with the 7 x 50 step drill.
 
+### Assembly instructions (every export)
+
+Each export writes `<cabinet> - assembly.pdf` for every cabinet in it (`Standalone/assembly.py`, plain Python,
+no libraries). Page 1: the finished cabinet, its size and the hardware list; then the parts list; then the steps,
+four to a page: before you start, bottom into the sides, kick plate or legs, rails, back, top, shelves, drawer
+boxes, slides, drawer fronts, doors, install. Each step's drawing shows the parts already in place in tan and the
+parts that go on in that step in orange. In the web app, the export's card on the Files tab has an
+**Assembly PDF** button. (Exports made from Fusion's Export for CNC don't include it yet.)
+
 ### Offcut line (every sheet)
 
 Each sheet that leaves at least 150 mm free past its parts gets a straight cut across the sheet just past

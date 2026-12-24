@@ -242,7 +242,9 @@ class Handler(BaseHTTPRequestHandler):
                                       {'Content-Disposition': f'attachment; filename="{rest}"'})
                 fn = os.path.normpath(os.path.join(EXPORTS, rest))
                 if fn.startswith(EXPORTS) and os.path.isfile(fn):
-                    return self._send(200, open(fn, 'rb').read(), 'text/plain; charset=utf-8')
+                    ct = {'.pdf': 'application/pdf', '.png': 'image/png'}.get(os.path.splitext(fn)[1].lower(),
+                                                                               'text/plain; charset=utf-8')
+                    return self._send(200, open(fn, 'rb').read(), ct)
             return self._send(404, {'error': 'not found'})
         except Exception as e:
             self._err(e, 500)
