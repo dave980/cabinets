@@ -296,8 +296,9 @@ send the G-code straight to the router's SD card (folder `/cabinets`). It needs 
   hours. Without it both tabs are read-only and hours are not recorded.
 * **Bits** tab: **where the bits are**, as tiles: the 6 ATC pockets, the 4 collet racks (Rack 1 top to
   Rack 4 bottom, slots 1 to 6 from the left, e.g. Rack 2-4) and the bits loose in the bit tray (25 columns
-  T1 to T25 left to right in blocks of 5, rows R1 back to R5 front, e.g. Tray T5 R2). Only tray places that
-  hold a bit are shown and kept in the file; **Put a bit in the tray** fills an empty one. Search
+  T1 to T25 left to right in blocks of 5, rows R1 back to R5 front, e.g. Tray T5 R2). All 125 tray
+  places are shown, as 5 blocks of 5 columns with R1 (back) at the top; tap an empty one to fill it. Only
+  tray places that hold a bit are kept in the file. Search
   highlights where a bit is; tap a slot to set its bit, collet and notes, or empty it.
   **Move to:** on a slot that holds a bit, type where it goes (`T5 R2`, `Rack 2-3` or `ATC 4`) and press
   Move. Its hours, collet and start date go with it and the old place is emptied; the new place must be

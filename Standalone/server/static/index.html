@@ -44,6 +44,7 @@ a{color:var(--acc)}
 .rk{margin:6px 0}.rk b{font-size:13px;color:var(--mute)}
 .slots{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:3px}
 .slot{border:1px solid var(--line);border-radius:8px;padding:5px 3px;font-size:11px;min-height:46px;background:#fff;text-align:center;overflow-wrap:anywhere;cursor:pointer}
+.slots.tr{grid-template-columns:repeat(5,1fr)}.tr .slot{min-height:40px}
 .slot .n{color:var(--mute);font-size:10px}.slot.e{background:#faf8f5;color:#bbb}.slot.hit{outline:3px solid var(--acc)}
 .slot.ok{background:#e3f4e1;border-color:#4f9a4f}.slot.warn{background:#fdf1c2;border-color:#c99a0e}.slot.over{background:#fbdcd6;border-color:#c8371e;font-weight:600}
 .lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
@@ -283,7 +284,7 @@ const wear=r=>{const L=lifeOf(r.Bit);if(!r.Bit||!L)return '';const f=(+r.Hours||
 function drawStore(){const G=$('#stgrid');G.innerHTML='';const q=$('#stfind').value.trim().toLowerCase();
   $('#st_bits').innerHTML='';for(const b of ST.bits)$('#st_bits').append(el('option',{value:b}));
   const by={};for(const r of ST.rows)by[r.Place]=r;
-  const tile=(place,label)=>{const r=by[place]||{Bit:'',Collet:'',Notes:''};const w=wear(r);const t=el('div',{className:'slot'+(r.Bit?'':' e')+(w?' '+w:'')+(q&&r.Bit.toLowerCase().includes(q)?' hit':'')},el('div',{className:'n',textContent:label}),el('div',{textContent:(r.Bit||'empty').replace(/^SpeTool /,'')}));
+  const tile=(place,label)=>{const r=by[place]||{Bit:'',Collet:'',Notes:''};const w=wear(r);const t=el('div',{className:'slot'+(r.Bit?'':' e')+(w?' '+w:'')+(q&&r.Bit.toLowerCase().includes(q)?' hit':'')},el('div',{className:'n',textContent:label}),el('div',{textContent:(r.Bit||'empty').replace(/^SpeTool /i,'')}));
     if(r.Bit&&r.Tool)t.append(el('div',{className:'n',textContent:r.Tool}));
     if(r.Bit&&(r.Hours||lifeOf(r.Bit)))t.append(el('div',{className:'n',textContent:(+r.Hours||0).toFixed(1)+(lifeOf(r.Bit)?' / '+lifeOf(r.Bit):'')+' h'}));
     t.title=(r.Collet?r.Collet+' collet. ':'')+r.Notes;t.onclick=()=>stOpen(place,r);return t};
@@ -291,7 +292,9 @@ function drawStore(){const G=$('#stgrid');G.innerHTML='';const q=$('#stfind').va
   grp('ATC (tool changer)',[1,2,3,4,5,6].map(i=>'ATC '+i),[1,2,3,4,5,6].map(i=>'T'+i));
   const hand=ST.rows.filter(r=>r.Place.startsWith('Hand')).map(r=>r.Place);if(hand.length)grp('Loaded by hand',hand,hand.map(p=>p.slice(5)));
   for(let r=1;r<=4;r++)grp('Rack '+r+(r==1?' (top)':r==4?' (bottom)':''),[1,2,3,4,5,6].map(i=>'Rack '+r+'-'+i),[1,2,3,4,5,6].map(i=>r+'-'+i));
-  const tray=ST.rows.filter(r=>r.Place.startsWith('Tray'));if(tray.length){const d=el('div',{className:'rk'},el('b',{textContent:'Bit tray'}));const g=el('div',{className:'slots'});for(const r of tray)g.append(tile(r.Place,r.Place.slice(5)));d.append(g);G.append(d)}
+  // the tray: 25 columns x 5 rows, drawn as its 5 blocks of 5 columns, R1 (back) at the top
+  for(let c=1;c<=25;c+=5){const L=[];for(let r=1;r<=5;r++)for(let k=c;k<c+5;k++)L.push('T'+k+' R'+r);
+    grp('Bit tray T'+c+' to T'+(c+4)+(c==1?' (left, R1 = back)':c==21?' (right)':''),L.map(x=>'Tray '+x),L);G.lastChild.lastChild.classList.add('tr')}
   $('#sttray').style.display=ST.writable?'':'none';
   $('#storder').style.display=ST.orders.length?'':'none';$('#storderlist').innerHTML='';for(const o of ST.orders)$('#storderlist').append(el('div',{className:'item',textContent:o}));
   $('#stret').style.display=ST.retired.length?'':'none';$('#stretlist').innerHTML='';for(const x of ST.retired.slice().reverse())$('#stretlist').append(el('div',{className:'item'},el('div',{className:'t',textContent:x.Bit+' - '+x.Hours+' h'+(x.Reason?', '+x.Reason:'')+(x.Notes&&!/^from /.test(x.Notes)?' ('+x.Notes+')':'')}),el('span',{className:'mute',textContent:(x['In service']||'?')+' to '+x.Retired})))}
