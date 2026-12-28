@@ -422,10 +422,17 @@ def sheet_ops(placements, thick, material, features='up', tabs='small', seam_ok=
         for x, y, dia, depth, tag in sorted(big, key=lambda h: (round(h[1] / 50), h[0])):
             runs += bore_runs(1, x, y, dia, depth, thick)
         ops.append(Op(1, 'HOLES AND CUPS', runs))
+    narrow = []
     for rect, depth, tag in sorted(pockets, key=lambda q: (q[0][1], q[0][0])):
         op = pocket_op(1, rect, depth, thick, f'POCKET {tag}')
         if op:
             ops.append(op)
+        elif pocket_op(2, rect, depth, thick, '') is not None:   # too narrow for T1: the 1/8 in bit (back grooves)
+            narrow.append((rect, depth, tag))
+        else:
+            problems.append(f'{tag}: a pocket narrower than the 1/8 in bit - cut it by hand')
+    for rect, depth, tag in narrow:
+        ops.append(pocket_op(2, rect, depth, thick, f'GROOVE {tag}'))
     out_tool = 4 if material == 'melamine' else 1
     for ring, tag, short in outlines:
         n = 0

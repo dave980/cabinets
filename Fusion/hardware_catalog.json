@@ -137,12 +137,12 @@
         "price": 10.0,
         "price_note": "estimate"
     },
-    "box_staple": {
-        "item": "Staples, 1-1/4\" long, for the air stapler, plus wood glue",
-        "code": "match your stapler (crown and gauge)",
+    "glue": {
+        "item": "Wood glue (PVA), 500 ml bottle",
+        "code": "Titebond II or similar",
         "supplier": "any hardware store",
-        "pack": 1000,
-        "check": "Drawer boxes: through the sides into the ends of the front and back. Keep staples clear of the bottom groove.",
+        "pack": 1,
+        "check": "Drawer boxes: glue the end rabbets in the sides, then drive the confirmats. Thin back: an optional bead in the grooves. One bottle does many cabinets.",
         "price": 10.0,
         "price_note": "estimate"
     },

@@ -215,15 +215,15 @@ The plan and the decisions behind it are in [`docs/cnc-plan.md`](docs/cnc-plan.m
 
 Each script asks for three: the carcass, doors and fronts (3/4 or 5/8); drawer boxes and shelves (default 5/8); and the back and drawer bottoms (default 1/4, plywood or hardboard). Type the carcass thickness for all three to cut everything from one sheet type.
 
-- A back under 1/2" sits in a rabbet in each side, half the plywood deep, and covers the back edges of the bottom (base) or the top and bottom (upper). Staple and glue it into the rabbets, the bottom and the rear rails. A back 1/2" or thicker is screwed with confirmats.
-- Drawer bottoms float in a groove; the box corners are glued and stapled. Slide pilot holes go right through the box sides, so the sides need no flip run.
+- **Back panel** ("Back panel" thickness, default 1/8 hardboard): a back under 1/2" slides down 1/4"-deep grooves in the sides into a groove in the bottom, just in front of the rear mount rails (base) or hanging rails (upper), which now sit flush with the back edge against the wall. No nails, screws or staples: the top, the flat top rails or the upper's top panel hold it in. A bead of glue in the grooves is optional and makes the box stiffer. The CNC cuts the grooves with the 1/8" bit (T2), and the export calls them GROOVE in the G-code. A back 1/2" or thicker is screwed with confirmats as before. The only fasteners in the box itself are now 7 x 50 confirmats.
+- Drawer bottoms float in a groove. The front and back ends sit in a rabbet (1/3 of the box plywood deep) across each end of the sides, glued, with 7 x 50 mm confirmats through the side's thinned end into the end grain of the front and back (2 or more per corner, the same screws as the carcass). The box sides get a flip run for the confirmat countersinks; the 5 mm pilots in the ends are drilled by hand through the side holes. Slide pilot holes go right through the box sides.
 - The exporter puts each thickness on its own sheets. Mixing thicknesses only saves money when each thickness fills its sheets, so it pays on a batch of cabinets, not on one or two: see `docs/cnc-plan.md`.
 
 ### Melamine
 
 Every cabinet script asks for the carcass material first: plywood or melamine. With melamine:
 
-- the carcass, doors and drawer fronts are melamine; drawer boxes, bottoms, shelves and the back stay plywood (staples and slide screws hold poorly in particleboard, and it sags under weight);
+- the carcass, doors and drawer fronts are melamine; drawer boxes, bottoms, shelves and the back stay plywood (slide screws hold poorly in particleboard, and it sags under weight);
 - the drawer slides go into the carcass with Euro screws (6.3 x 13 mm) in 5 mm holes, 12 mm deep;
 - the hardware list adds iron-on edge banding by the foot (every edge of the fronts and doors, the front edges of the carcass, and the top);
 - the CNC export puts melamine parts on their own sheets (`sheet_19.0mm_melamine_1.dxf`), even at the same thickness as plywood parts.

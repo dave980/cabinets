@@ -255,7 +255,7 @@ def steps_for(built, names):
     v = built.values
     t = v.get('type', 'base')
     hw = _hardware(built.summary)
-    conf = _count(hw, 'confirmat')
+    conf = sum(n for n, t in hw if t.lower().startswith('confirmat'))
     mat = v.get('material', 'plywood')
     used = set()
 
@@ -309,23 +309,36 @@ def steps_for(built, names):
                       'of the bottom, about 3" in from the edges, then thread the legs in. Level the cabinet with '
                       'the legs once it is in place.'))
 
+    back = pick('Back', 'Back A', 'Back B')
+    thick = {p.name: p.thick for p in built.parts}
+    thin_back = bool(back) and thick.get(back[0], 0) < 12
+    back_step = None
+    if back and thin_back:
+        back_step = ('Back', back, 'Stand the box up and square it (measure both diagonals until they match). Slide '
+                     'the back down into the grooves in the sides until it sits in the groove in the bottom. It '
+                     'needs no nails or screws: the top or the top rails hold it in. A thin bead of glue in the '
+                     'grooves first makes the cabinet stiffer (optional). Rough side out, toward the wall.')
+    elif back:
+        back_step = ('Back', back, 'Lay the cabinet on its front and square it (measure both diagonals until they '
+                     'match). Screw the back on with confirmats through its countersunk holes. A square back keeps '
+                     'the drawers and doors running true.')
+    if thin_back:            # it goes in before the flat top rails or the top close the grooves
+        steps.append(back_step)
+
     rails = pick('Bottom Rear Mount Rail', 'Top Rear Mount Rail', 'Top Rail Front', 'Top Rail Rear', 'Front Rail',
                  r'Front Rail [AB]', 'Top Rail', 'Bottom Hanging Rail', 'Top Hanging Rail', 'Hinge Panel')
     if rails:
         txt = 'Screw the rails in between the sides with confirmats through the side holes.'
         if any('Hanging' in r for r in rails):
-            txt += ' The hanging rails are what the cabinet hangs from: keep them flush with the back edge.'
+            txt += ' The hanging rails sit behind the back, flush with the back edge: the cabinet hangs from them.'
         elif any('Mount' in r for r in rails):
-            txt += ' The rear mount rails are what screws to the wall studs later.'
+            txt += (' The rear mount rails sit behind the back, flush with the back edge: they screw to the wall '
+                    'studs later.' if thin_back else ' The rear mount rails are what screws to the wall studs later.')
         if any(r.startswith('Top Rail') for r in rails):
             txt += ' The top rails also take the countertop screws.'
         steps.append(('Rails', rails, txt))
-
-    back = pick('Back', 'Back A', 'Back B')
-    if back:
-        steps.append(('Back', back, 'Lay the cabinet on its front. Square it (measure both diagonals until they '
-                      'match), glue the rabbets, and staple the back into the sides, bottom and rails about 4" '
-                      'apart. A square back keeps the drawers and doors running true.'))
+    if back_step and not thin_back:
+        steps.append(back_step)
 
     top = pick('Top', 'Top Panel')
     if top:
@@ -342,9 +355,11 @@ def steps_for(built, names):
     if boxes:
         nd = len({b.split()[0] for b in boxes})
         steps.append(('Drawer boxes', boxes,
-                      f'Build the {nd} drawer boxes: glue and staple the sides onto the front and back ends, '
-                      '1-1/4" staples, about 4 per corner. Slide the bottom into its grooves before the last '
-                      'corner closes; it floats, no glue. Check each box is square.'))
+                      f'Build the {nd} drawer boxes. Drill the 5 mm pilots into the ends of the front and back '
+                      'through the side holes (or before, with the parts clamped in place). Glue the rabbets at each '
+                      'end of the sides, fit the front and back, and drive the confirmats through the sides. Slide '
+                      'the bottom into its grooves before the last corner closes; it floats, no glue. Check each '
+                      'box is square while the glue sets.'))
         heavy = v.get('slides') == 'heavy'
         steps.append(('Drawer slides', [],
                       'Separate each slide (press the release lever). Screw the cabinet members to the sides at '

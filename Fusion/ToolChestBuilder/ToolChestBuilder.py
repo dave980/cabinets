@@ -52,6 +52,7 @@ MATERIAL = 'plywood'   # carcass and fronts: 'plywood' or 'melamine'
 PLY = '3/4'            # carcass and drawer fronts
 BOX_PLY = '5/8'        # drawer boxes
 THIN_PLY = '1/4'       # back panel
+BACK_PLY = '1/8'      # back panel: 1/8 hardboard in a groove (1/2 or more: confirmats)
 BOTTOM_PLY = '1/2'     # drawer bottoms
 BOX_CLEAR = 0.5        # inches above and below each drawer box
 BOTTOM_UP = 0.25       # inches, box lower edge to the bottom groove: more room inside
@@ -157,6 +158,7 @@ def run(_context: str):
     m.BOX_TOP_CLEAR = m.BOX_BOTTOM_CLEAR = BOX_CLEAR
     m.BOTTOM_UP = BOTTOM_UP
     m.PLY, m.BOX_PLY, m.THIN_PLY, m.BOTTOM_PLY = PLY, BOX_PLY, THIN_PLY, BOTTOM_PLY
+    m.BACK_PLY = BACK_PLY
     m.MATERIAL = MATERIAL
     m.LEGS = LEGS
     m.FLOOR = FLOOR

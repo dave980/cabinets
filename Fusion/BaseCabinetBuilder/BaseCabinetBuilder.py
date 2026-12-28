@@ -73,7 +73,8 @@ TOP_OVERHANG = 1.0             # inches the top sticks out past the box (front, 
 FLOOR = False                  # True: no kick and no legs; the bottom sits on the floor (e.g. under a machine)
 PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measured (0.71, 18 mm)
 BOX_PLY = '5/8'                # drawer boxes and shelves
-THIN_PLY = '1/4'               # back panel and drawer bottoms (1/4 ply or hardboard)
+THIN_PLY = '1/4'               # drawer bottoms (1/4 ply or hardboard)
+BACK_PLY = '1/8'               # back panel: 1/8 hardboard in a groove (no fasteners); 1/2 or more is confirmat-screwed
 BOTTOM_PLY = None              # drawer bottoms if not THIN_PLY (tool chest: 1/2)
 SLIDES = 'standard'            # 'standard' 100 lb (1/2" per side) or 'heavy' 200 lb (3/4" per side, 53 mm tall)
 BOX_TOP_CLEAR = 1.0            # inches, drawer box top to the opening above
@@ -494,7 +495,7 @@ def ply_inches(text):
             v = float(t)
     except (ValueError, ZeroDivisionError):
         return None
-    return v if 0.2 <= v < 1.5 else None
+    return v if 0.1 <= v < 1.5 else None
 
 
 PLY_PROMPT = ('Plywood thickness for the carcass, doors and drawer fronts?\n\n'
@@ -504,10 +505,9 @@ PLY_PROMPT = ('Plywood thickness for the carcass, doors and drawer fronts?\n\n'
 
 BOX_PROMPT = ('Thickness for the drawer boxes and shelves?\n\n'
               '5/8 saves plywood and weight; type the same as the carcass to use one sheet type.')
-THIN_PROMPT = ('Thickness for the back panel and drawer bottoms?\n\n'
-               '1/4 plywood or hardboard (6 mm, or the measured thickness). The back sits in a rabbet '
-               'in each side and is stapled to the sides, bottom and rails.\n'
-               'A back 1/2" or thicker is screwed with confirmats instead.')
+THIN_PROMPT = ('Thickness for the drawer bottoms?\n\n'
+               '1/4 plywood or hardboard (6 mm, or the measured thickness). The back panel is set separately '
+               '(1/8 hardboard in a groove, no fasteners).')
 
 
 def ask_ply(ui, title, default, prompt=PLY_PROMPT):
@@ -588,7 +588,7 @@ def run(_context: str):
         P('BaseHeight', 'CabinetHeight - BasePlyThick', comment='Floor to underside of top (box height)')
     else:
         P('BaseHeight', 'CabinetHeight', comment='Box height (no top panel)')
-    P('BasePlyThin', f'{ply_inches(THIN_PLY):.4f} in', comment='Back panel')
+    P('BasePlyThin', f'{ply_inches(BACK_PLY):.4f} in', comment='Back panel')
     P('DrawerBottomThick', f'{ply_inches(BOTTOM_PLY or THIN_PLY):.4f} in', comment='Drawer box bottoms')
     P('BackThick', 'BasePlyThin' if BACK else '0 in',
       comment='Back panel thickness' if BACK else 'No back panel: rails flush with the back edge')
@@ -604,9 +604,13 @@ def run(_context: str):
     P('DrawerSlideHeight', SLIDE_SPECS[SLIDES]['height'], comment=f'{SLIDES} slides')
     P('DadoDepth', 'BasePlyThick / 3' if DADO else '0 in', comment='Dado for the bottom, into each side')
     P('DadoFit', '0.2 mm' if DADO else '0 in', comment='Extra dado width so the panel slides in')
-    P('BackRabbet', 'BasePlyThick / 2' if BACK else '0 in',
-      comment='Thin back: rabbet depth into each side (back is stapled into it)')
-    P('BackFit', '0.3 mm', comment='Extra rabbet width so the back drops in')
+    grooved = BACK and ply_inches(BACK_PLY) < 0.5
+    P('BackGrooveDepth', '0.25 in' if grooved else '0 in',
+      comment='Thin back: groove depth in the sides and bottom (back slides in, no fasteners)')
+    P('BackFit', '0.3 mm', comment='Extra groove width so the back slides in')
+    # front face of whatever closes the back of the box (the back panel, or the rails with a thick or no back)
+    P('BackFront', 'BaseDepth - BasePlyThick - BackThick - BackFit' if grooved else 'BaseDepth - BackThick - BasePlyThick',
+      comment='Inside depth: front face of the back panel (or of the rear rails)')
     P('DrawerSlideWidth', SLIDE_SPECS[SLIDES]['width'], comment=f'Clearance per side for the {SLIDES} slides')
     P('DrawerSlideSetback', '0 in', comment='Slide front back from carcass front')
     # measured on Dave's black FCOUMY 20" slides (mm from the front end of each member):
@@ -659,9 +663,12 @@ def run(_context: str):
     P('DrawerZoneHeight', 'DrawerZoneTop - DrawerZoneBottom')
     P('DrawerBoxX0', 'BasePlyThick + DrawerSlideWidth')
     P('DrawerBoxWidth', 'BaseWidth - 2 * ( BasePlyThick + DrawerSlideWidth )')
-    P('DrawerBoxDepth', 'BaseDepth - BackThick - BasePlyThick - DrawerRearGap - DrawerSlideSetback')
+    P('DrawerBoxDepth', 'BackFront - DrawerRearGap - DrawerSlideSetback')
     P('DrawerGrooveDepth', 'BoxPlyThick / 2')
-    P('RearRailFront', 'BaseDepth - BackThick - BasePlyThick', comment='Front face of the rear mount rails')
+    P('DrawerRabbetDepth', 'BoxPlyThick / 3', comment='Rabbet in each box side for the front and back ends (glued, '
+      'plus confirmats through the side)')
+    P('RearRailFront', 'BaseDepth - BasePlyThick' if grooved else 'BaseDepth - BackThick - BasePlyThick',
+      comment='Front face of the rear mount rails' + (' (behind the back panel, against the wall)' if grooved else ''))
 
     # ---------- sections (top to bottom) ----------
     n = len(secs)
@@ -744,20 +751,26 @@ def run(_context: str):
         b.cut(right, right_b, 'Bottom dado', 'BaseWidth - BasePlyThick - 1 mm', 'DadoDepth + 1 mm', '-1 in',
               'BaseDepth + 2 in', 'BaseKickHeight', 'BasePlyThick + DadoFit')
     thin_back = BACK and b.ev('BackThick') < 0.5 * inch
-    # a thin back sits in a rabbet in each side and covers the back edge of the bottom
-    bottom_d = 'BaseDepth - BackThick' if thin_back else 'BaseDepth'
+    # a thin back slides down into a groove in each side and in the bottom, just in front of the
+    # rear mount rails (which sit against the wall). It needs no fasteners.
+    bottom_d = 'BaseDepth'
     bottom = b.part(root, 'Bottom', 'BasePlyThick - DadoDepth', 'BaseWidth - 2 * ( BasePlyThick - DadoDepth )',
                     '0 in', bottom_d, 'BaseKickHeight', 'BasePlyThick')
     kick = None if (LEGS or FLOOR) else b.part(root, 'Kick Plate', inner_x0, inner_w, 'BaseKickDepth', 'BasePlyThick', '0 in',
                                     'BaseKickHeight')
     back = None
     if thin_back:
-        for side, sb, x0 in ((left, left_b, 'BasePlyThick - BackRabbet'),
+        gy0, gdy = 'BackFront', 'BackThick + BackFit'                 # groove, across the depth
+        gz0 = 'BaseKickHeight + BasePlyThick - BackGrooveDepth'        # bottom of the groove in the bottom panel
+        for side, sb, x0 in ((left, left_b, 'BasePlyThick - BackGrooveDepth'),
                              (right, right_b, 'BaseWidth - BasePlyThick - 1 mm')):
-            b.cut(side, sb, 'Back rabbet', x0, 'BackRabbet + 1 mm', 'BaseDepth - BackThick - BackFit',
-                  'BackThick + BackFit + 1 in', 'BaseKickHeight', 'BaseHeight - BaseKickHeight + 1 in')
-        back = b.part(root, 'Back', 'BasePlyThick - BackRabbet', 'BaseWidth - 2 * ( BasePlyThick - BackRabbet )',
-                      'BaseDepth - BackThick', 'BackThick', 'BaseKickHeight', 'BaseHeight - BaseKickHeight')
+            b.cut(side, sb, 'Back groove', x0, 'BackGrooveDepth + 1 mm', gy0, gdy, gz0, f'BaseHeight - ( {gz0} ) + 1 in')
+        b.cut(bottom[0], bottom[1], 'Back groove', '-1 in', 'BaseWidth + 2 in', gy0, gdy, gz0, 'BackGrooveDepth + 1 mm')
+        # up to the underside of the top, or of the flat top rails, which hold it in
+        btop = 'BaseHeight - 1 mm' if TOP else 'BaseHeight - BasePlyThick - 1 mm'
+        back = b.part(root, 'Back', 'BasePlyThick - BackGrooveDepth + 0.5 mm',
+                      'BaseWidth - 2 * ( BasePlyThick - BackGrooveDepth ) - 1 mm',
+                      'BackFront + BackFit / 2', 'BackThick', f'{gz0} + 0.5 mm', f'{btop} - ( {gz0} ) - 0.5 mm')
     elif BACK:
         back = b.part(root, 'Back', inner_x0, inner_w, 'BaseDepth - BackThick', 'BackThick',
                       'BaseKickHeight + BasePlyThick', 'BaseHeight - BaseKickHeight - BasePlyThick')
@@ -862,8 +875,27 @@ def run(_context: str):
             gz, gh = f'{bz} + DrawerBottomUp', 'DrawerBottomThick + wiggle'
             lc, lb = b.part(sc, f'{tag} Left', bx0, t, by0, bd, bz, bh)
             rc, rb = b.part(sc, f'{tag} Right', f'{bx0} + {bw} - {t}', t, by0, bd, bz, bh)
-            fc, fb = b.part(sc, f'{tag} Front', f'{bx0} + {t}', f'{bw} - 2 * {t}', by0, t, bz, bh)
-            kc, kb = b.part(sc, f'{tag} Back', f'{bx0} + {t}', f'{bw} - 2 * {t}', f'{by0} + {bd} - {t}', t, bz, bh)
+            # the front and back ends sit in a rabbet across each end of the sides (glued), and
+            # confirmats go through the side's thinned end into the end grain of the front and back
+            rd = 'DrawerRabbetDepth'
+            ex0, ew = f'{bx0} + {t} - {rd}', f'{bw} - 2 * ( {t} - {rd} )'
+            fc, fb = b.part(sc, f'{tag} Front', ex0, ew, by0, t, bz, bh)
+            kc, kb = b.part(sc, f'{tag} Back', ex0, ew, f'{by0} + {bd} - {t}', t, bz, bh)
+            for yy, dy in ((f'{by0} - 1 in', f'{t} + 1 in'), (f'{by0} + {bd} - {t}', f'{t} + 1 in')):
+                b.cut(lc, lb, 'End rabbet', ex0, f'{rd} + 1 mm', yy, dy, f'{bz} - 1 in', f'{bh} + 2 in')
+                b.cut(rc, rb, 'End rabbet', f'{bx0} + {bw} - {t} - 1 mm', f'{rd} + 1 mm', yy, dy,
+                      f'{bz} - 1 in', f'{bh} + 2 in')
+            # screws stay above the bottom groove (pilot clear of it by 4 mm)
+            z0 = f'{gz} + {gh} + ConfirmatPilot / 2 + 4 mm'
+            z1 = f'{bz} + {bh}'
+            zs = b.spread(z0, z1)
+            if len(zs) < 2 and b.ev(f'{z1} - ( {z0} )') >= b.ev('2 * ConfirmatHeadDia + 12 mm'):
+                zs = [f'{z0} + ( {z1} - ( {z0} ) ) / 3', f'{z0} + ( {z1} - ( {z0} ) ) * 2 / 3']
+            ft = f'{t} - {rd}'
+            for nm, ec, yc in (('front', (fc, fb), f'{by0} + {t} / 2'), ('back', (kc, kb), f'{by0} + {bd} - {t} / 2')):
+                cs = [(yc, z) for z in zs]
+                screws += b.confirmat((lc, lb), ec, 'YZ', f'{tag} L {nm}', cs, bx0, 1, ft)
+                screws += b.confirmat((rc, rb), ec, 'YZ', f'{tag} R {nm}', cs, f'{bx0} + {bw}', -1, ft)
             # grooves for the bottom
             b.cut(lc, lb, 'Bottom groove', f'{bx0} + {t} - {gd}', gd, f'{by0} - 1 in', f'{bd} + 2 in', gz, gh)
             b.cut(rc, rb, 'Bottom groove', f'{bx0} + {bw} - {t}', gd, f'{by0} - 1 in', f'{bd} + 2 in', gz, gh)
@@ -946,14 +978,14 @@ def run(_context: str):
         if SHELF and b.ev(O) >= 12 * inch and rows >= 3:
             centre = f'( {Bt} + {O} / 2 )'
             zs = [f'{centre} + ( {k} - {fmt((rows - 1) / 2)} ) * ShelfPinSpacing' for k in range(rows)]
-            cols = ['ShelfPinFromFront', f'{rail_y} - ShelfPinFromBack']
+            cols = ['ShelfPinFromFront', 'BackFront - ShelfPinFromBack']
             pins = [(y, z) for y in cols for z in zs]
             for side in ('left', 'right'):
                 pc, pb, w0, dw = side_bore(side, 'ShelfPinDepth')
                 b.bore(pc, pb, 'YZ', f'Shelf pins S{i} {side}', pins, 'ShelfPinDia', w0, dw)
             rest_z = f'{zs[rows // 2]} + ShelfPinDia / 2'          # shelf sits on the middle row of pins
             b.part(sc, f'S{i} Shelf', 'BasePlyThick + ShelfClear', 'BaseWidth - 2 * ( BasePlyThick + ShelfClear )',
-                   'ShelfFrontSetback', f'{rail_y} - ShelfRearClear - ShelfFrontSetback', rest_z, 'BoxPlyThick')
+                   'ShelfFrontSetback', 'BackFront - ShelfRearClear - ShelfFrontSetback', rest_z, 'BoxPlyThick')
             shelf = f', shelf on {rows} rows of pin holes'
             n_shelves += 1
         swing = f', hinged on the {leaves[0][3]}' if len(leaves) == 1 else ', pair of doors'
@@ -965,7 +997,7 @@ def run(_context: str):
     msg = (f'Built {n} section{"s" if n > 1 else ""}. Drawer zone {b.ev("DrawerZoneHeight") / inch:.3f}"\n'
            + '\n'.join(summary)
            + f'\n{screws} confirmat screw holes'
-           + ('' if back_ok or not BACK else ' (thin back: stapled into the side rabbets, bottom and rails)')
+           + ('' if back_ok or not BACK else ' (thin back: slides into grooves in the sides and bottom, no fasteners)')
            + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.'
            + ('\nMelamine carcass and fronts: band the exposed edges, seal the bottom edges of the sides '
               'and kick plate, and keep it off a wet floor.' if MATERIAL == 'melamine' else '')
@@ -974,7 +1006,7 @@ def run(_context: str):
            + ('\nOn the floor: no kick plate and no legs; the bottom panel sits on the floor. Shim under the '
               'sides to level it, and seal the bottom edges.' if FLOOR and not LEGS else '')
            + f'\nThicknesses: carcass {PLY} {MATERIAL} ({ply_inches(PLY):.3f}"), drawer boxes and shelves {BOX_PLY} '
-           f'({ply_inches(BOX_PLY):.3f}"), back {THIN_PLY} ({ply_inches(THIN_PLY):.3f}"), '
+           f'({ply_inches(BOX_PLY):.3f}"), back {BACK_PLY} ({ply_inches(BACK_PLY):.3f}"), '
            f'drawer bottoms {BOTTOM_PLY or THIN_PLY} ({ply_inches(BOTTOM_PLY or THIN_PLY):.3f}").')
 
     # ---------- hardware list ----------
@@ -982,7 +1014,8 @@ def run(_context: str):
     studs = max(1, int(WIDTH // 16) + 1)
     top_rail_screws = 2 * max(2, math.ceil(WIDTH / 8))
     rows = [
-        (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery', 'confirmat'),
+        (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery' + (' and drawer box corners (2 per corner, '
+                 'through the sides)' if n_drawers else ''), 'confirmat'),
         (n_drawers, f'{SLIDE_SPECS[SLIDES]["name"]}, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
          'one pair per drawer', SLIDE_SPECS[SLIDES]['key']),
         (n_drawers * (6 if mel else 12), '#8 x 5/8" flat-head screws' if SLIDES == 'heavy' else '#6 x 5/8" pan-head screws',
@@ -1017,14 +1050,13 @@ def run(_context: str):
         rows.append((math.ceil(edge_cm * 1.1 / 30.48), 'Iron-on melamine edge banding, 13/16", feet',
                      'every edge of the drawer fronts and doors, the front edges of the sides and bottom'
                      + (', and the top' if TOP else ''), 'edge_band'))
-    if BACK and not back_ok:   # sides, bottom edge and the two rear rails, about 4" apart
-        rows.append((math.ceil((2 * HEIGHT + 3 * WIDTH) / 4), 'Staples, 1" long (air stapler) and glue',
-                     'back panel: into the side rabbets, the bottom edge and the rear rails, about 4" apart',
-                     'back_staple'))
-    if n_drawers:
-        rows.append((n_drawers * 16, 'Staples, 1-1/4" long, and glue', 'drawer box corners through the sides into the '
-                     'front and back ends, about 4 per corner (the bottom floats in its grooves, no glue)',
-                     'box_staple'))
+    if (BACK and not back_ok) or n_drawers:
+        rows.append((1, 'Wood glue (PVA), bottle', ('drawer box corners: glue the end rabbets before the confirmats go in '
+                     '(the bottom floats in its grooves, no glue)' if n_drawers else '')
+                     + ('; ' if n_drawers and BACK and not back_ok else '')
+                     + ('back panel: a thin bead in the grooves makes the box stiffer (optional)'
+                        if BACK and not back_ok else ''), 'glue'))
+
     kind_name = NAME or ('Blind corner base' if BLIND else 'Base cabinet')
     title = f'{kind_name} {fmt(WIDTH)}w x {fmt(HEIGHT)}h x {fmt(DEPTH)}d - {SECTIONS}'
     hw_text, hw_path = hardware_list(title, rows)

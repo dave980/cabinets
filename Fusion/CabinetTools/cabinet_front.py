@@ -63,7 +63,7 @@ DEFAULTS = dict(
     job='', type='base', corner_kind='base', sections='5, 6, 8, 10', slides='standard',
     openings=CHEST_LAYOUT['standard'], heights='4.825, 5.815, 7.795, 9.775', front_kind='drawer',
     front_style='shaker', hinge='left', blind_side='left', inside='shelves', top=True, back=True,
-    shelf=True, support='kick plate', material='plywood', ply='3/4', box_ply='5/8', thin_ply='1/4', bottom_ply='1/2',
+    shelf=True, support='kick plate', material='plywood', ply='3/4', box_ply='5/8', thin_ply='1/4', back_ply='1/8', bottom_ply='1/2',
     width=24, height=36, depth=24, overhang=1, false_front=6, door_width=18, wall1=36, wall2=36,
 )
 
@@ -118,7 +118,9 @@ FIELDS = [
     ('ply', 'Carcass, doors and fronts', 'text', CABINETS + ('fronts',),
      '3/4 or 5/8, or the measured thickness: 0.71 or 18 mm.'),
     ('box_ply', 'Drawer boxes and shelves', 'text', CABINETS, '5/8 saves money; 3/4 if you prefer.'),
-    ('thin_ply', 'Back and drawer bottoms', 'text', CABINETS, '1/4 ply or hardboard.'),
+    ('thin_ply', 'Drawer bottoms', 'text', CABINETS, '1/4 ply or hardboard.'),
+    ('back_ply', 'Back panel', 'text', CABINETS, '1/8 hardboard slides into grooves, no fasteners. '
+     '1/2 or more is screwed on with confirmats.'),
     ('bottom_ply', 'Drawer bottoms', 'text', ('chest',), '1/2 is stiff enough for heavy tools.'),
 ]
 GROUPS = [('g_job', 'Job', ['job']),
@@ -126,7 +128,7 @@ GROUPS = [('g_job', 'Job', ['job']),
           ('g_size', 'Size (inches)', ['width', 'wall1', 'wall2', 'door_width', 'heights', 'height', 'depth',
                                        'false_front']),
           ('g_opts', 'Options', ['support', 'top', 'overhang', 'back', 'shelf', 'inside', 'blind_side', 'hinge']),
-          ('g_mat', 'Material and thicknesses', ['material', 'ply', 'box_ply', 'thin_ply', 'bottom_ply'])]
+          ('g_mat', 'Material and thicknesses', ['material', 'ply', 'box_ply', 'thin_ply', 'back_ply', 'bottom_ply'])]
 FIELD = {f[0]: f for f in FIELDS}
 SIZE_IDS = ('width', 'wall1', 'wall2', 'door_width', 'height', 'depth', 'false_front')
 
@@ -180,7 +182,7 @@ def problems(v):
                 raise ValueError
         except ValueError:
             out.append('Heights: numbers in inches, e.g. 5, 7, 9.')
-    plies = ['ply'] + (['box_ply', 'thin_ply'] if t in CABINETS else []) + (['bottom_ply'] if t == 'chest' else [])
+    plies = ['ply'] + (['box_ply', 'thin_ply', 'back_ply'] if t in CABINETS else []) + (['bottom_ply'] if t == 'chest' else [])
     for fid in plies:
         if base.ply_inches(v[fid]) is None:
             out.append(f'{FIELD[fid][1]}: "{v[fid]}" is not a thickness. Try 3/4, 5/8, 0.71 or 18 mm.')
@@ -254,7 +256,8 @@ def _build(v):
     bad = problems(v)
     if bad:
         raise ValueError('\n'.join(bad))
-    plies = dict(PLY=v['ply'], BOX_PLY=v['box_ply'], THIN_PLY=v['thin_ply'], MATERIAL=v['material'])
+    plies = dict(PLY=v['ply'], BOX_PLY=v['box_ply'], THIN_PLY=v['thin_ply'],
+                 BACK_PLY=v.get('back_ply', '1/8'), MATERIAL=v['material'])
     if t == 'base':
         m = load('BaseCabinetBuilder')
         m.SECTIONS, m.SHELF = v['sections'], v['shelf']

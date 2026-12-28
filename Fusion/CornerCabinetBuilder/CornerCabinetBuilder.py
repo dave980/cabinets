@@ -59,6 +59,7 @@ MATERIAL = 'plywood'   # carcass and fronts: 'plywood' or 'melamine'
 PLY = '3/4'            # carcass and doors: 3/4, 5/8, or measured
 BOX_PLY = '5/8'        # drawer boxes and shelves
 THIN_PLY = '1/4'       # back panel
+BACK_PLY = '1/8'      # back panel: 1/8 hardboard in a groove (1/2 or more: confirmats)
 
 STD = {'base': {'width': 36, 'door': 18, 'depth': 24},
        'upper': {'width': 30, 'door': 15, 'depth': 12, 'height': 30}}
@@ -269,6 +270,7 @@ def run(_context: str):
     m.BLIND = BLIND
     m.BLIND_DOOR_WIDTH = DOOR_WIDTH or std['door']
     m.PLY, m.BOX_PLY, m.THIN_PLY = PLY, BOX_PLY, THIN_PLY
+    m.BACK_PLY = BACK_PLY
     m.MATERIAL = MATERIAL
     msg = m.run('')
     hinge = 'right' if BLIND == 'left' else 'left'
