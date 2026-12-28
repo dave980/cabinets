@@ -174,11 +174,11 @@
         "price_note": "2026-12-14, 50 ft roll"
     },
     "slide_screw_euro": {
-        "item": "Euro screws, 6.3 x 13 mm, pan head",
+        "item": "Euro screws (system screws), 6.3 x 13 mm, for 5 mm holes",
         "code": "Lee Valley 01Z9003 or Blum 661.1300",
         "supplier": "Lee Valley, Richelieu",
         "pack": 100,
-        "check": "For the slides into melamine. Check the heads sit flat in the slide's holes; if not, use #8 x 5/8\" pan-head screws into the 5 mm holes.",
+        "check": "The one small screw for all the hardware: drawer slides, hinge mounting plates, hinge cups and leg plates. The CNC drills the 5 mm holes for the slides, plates and hinge cups (Blum 45/9.5 pattern).",
         "price": 10.0,
         "price_note": "estimate"
     },

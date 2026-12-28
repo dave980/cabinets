@@ -201,6 +201,9 @@ class Corner:
         P('HingeCupDia', '35 mm')
         P('HingeCupDepth', '12.5 mm')
         P('HingeCupInset', '22.5 mm', comment='Door hinge edge to cup centre')
+        P('HingeCupScrewOffset', '9.5 mm', comment='Cup screws: Blum 45/9.5 pattern, this far in from the cup centre')
+        P('HingeCupScrewSpacing', '45 mm', comment='Cup screws: apart, along the door edge')
+        P('HingeCupScrewDepth', '11 mm', comment='Cup screw holes: 5 mm for Euro screws')
         P('HingePlateSetback', '37 mm', comment='Front edge of the hinge side to mounting plate screws')
         P('HingePlateHoleSpacing', '32 mm')
         P('HingePlateHoleDia', '5 mm')
@@ -313,12 +316,18 @@ class Corner:
         dA = self.box('Door A', xa0, wa, W2 - D - T, 'BasePlyThick', dz0, dh)
         b.bore(*dA, 'XZ', 'Hinge cups', [(s(W1 - g / 2) + ' - HingeCupInset', s(z)) for z in hz], 'HingeCupDia',
                f'{s(W2 - D)} - HingeCupDepth', 'HingeCupDepth + 1 mm', axis_dir=1)
+        b.bore(*dA, 'XZ', 'Hinge cup screws', [(s(W1 - g / 2) + ' - HingeCupInset - HingeCupScrewOffset',
+                                                f'{s(z)} {pm} HingeCupScrewSpacing / 2') for z in hz for pm in '+-'],
+               'HingePlateHoleDia', f'{s(W2 - D)} - HingeCupScrewDepth', 'HingeCupScrewDepth + 1 mm', axis_dir=1)
         self.plate_holes(*self.sideA, 'YZ', 'Hinge plates', f'{s(W2 - D)} + HingePlateSetback', hz,
                          f'{s(W1 - T)} - 1 mm', 'HingePlateHoleDepth + 1 mm')
         yb0, hb = g / 2, W2 - D - g
         dB = self.box('Door B', D, 'BasePlyThick', yb0, hb, dz0, dh)
         b.bore(*dB, 'YZ', 'Hinge cups', [(s(yb0) + ' + HingeCupInset', s(z)) for z in hz], 'HingeCupDia',
                f'{s(D)} - 1 mm', 'HingeCupDepth + 1 mm', axis_dir=1)
+        b.bore(*dB, 'YZ', 'Hinge cup screws', [(s(yb0) + ' + HingeCupInset + HingeCupScrewOffset',
+                                                f'{s(z)} {pm} HingeCupScrewSpacing / 2') for z in hz for pm in '+-'],
+               'HingePlateHoleDia', f'{s(D)} - 1 mm', 'HingeCupScrewDepth + 1 mm', axis_dir=1)
         self.plate_holes(*self.sideB, 'XZ', 'Hinge plates', f'{s(D)} - HingePlateSetback', hz,
                          f'{s(T)} - HingePlateHoleDepth', 'HingePlateHoleDepth + 1 mm')
         self.doors = [('A', wa, dh, 'side A end'), ('B', hb, dh, 'side B end')]
@@ -393,6 +402,10 @@ class Corner:
         cx = f'{s(door[1])} - HingeCupInset' if right else f'{s(door[0])} + HingeCupInset'
         b.bore(dc, db, 'XZ', 'Hinge cups', [(cx, s(z)) for z in hz], 'HingeCupDia', '1 mm', 'HingeCupDepth + 1 mm',
                axis_dir=-1)
+        sx = f'{cx} - HingeCupScrewOffset' if right else f'{cx} + HingeCupScrewOffset'
+        b.bore(dc, db, 'XZ', 'Hinge cup screws', [(sx, f'{s(z)} {pm} HingeCupScrewSpacing / 2') for z in hz
+                                                  for pm in '+-'], 'HingePlateHoleDia', '1 mm',
+               'HingeCupScrewDepth + 1 mm', axis_dir=-1)
         self.doors = [('', dl, dh, 'right' if right else 'left')]
         self.edge_in += 2 * (dl + dh)
 
@@ -522,11 +535,11 @@ class Corner:
         n_hinges = n_doors * len(hz)
         rows = [
             (self.screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery', 'confirmat'),
-            (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
+            (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
              f'{n_doors} door{"s" if n_doors > 1 else ""}', 'hinge'),
             (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
-            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'plate_screw_euro'),
-            (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges', 'cup_screw'),
+            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
+            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
             (n_doors, 'Pulls or knobs', 'one per door; holes are not drilled here', 'pull'),
             (4, '#10 x 3" cabinet screws', 'through the backs into the wall studs, 2 per back (estimate)', 'wall_screw'),
         ]
@@ -537,7 +550,8 @@ class Corner:
                          'pole into the marks in the bottom and top panel', 'lazy_susan'))
         if self.n_legs:
             rows.append((self.n_legs, 'Adjustable cabinet legs, set to 4" (95-137 mm)', 'under the bottom panel', 'leg'))
-            rows.append((self.n_legs * 4, '#8 x 5/8" pan-head screws', 'legs to the bottom, 4 each', 'leg_screw'))
+            rows.append((self.n_legs * 4, 'Euro screws, 6.3 x 13 mm', 'legs to the bottom, 4 each (check the leg plate '
+                         'holes pass a 6.3 mm screw)', 'slide_screw_euro'))
         if c['material'] == 'melamine':
             rows.append((math.ceil(self.edge_in * 1.1 / 12), 'Iron-on melamine edge banding, 13/16", feet',
                          'every edge of the doors and the front edges of the carcass', 'edge_band'))

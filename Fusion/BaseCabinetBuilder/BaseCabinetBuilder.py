@@ -357,8 +357,19 @@ def hardware_list(title, rows):
             catalog = json.load(f)
     except (OSError, ValueError):
         pass
-    out = []
+    merged = {}                      # one line per item: add up the quantities, join the uses
     for r in rows:
+        if not r[0]:
+            continue
+        k = r[1]
+        if k in merged:
+            m = merged[k]
+            note = m[2] + '; ' + r[2] if r[2] and r[2] not in m[2] else m[2]
+            merged[k] = (m[0] + r[0], m[1], note) + tuple(m[3:])
+        else:
+            merged[k] = tuple(r)
+    out = []
+    for r in merged.values():
         qty, item, note = r[0], r[1], r[2]
         if not qty:
             continue
@@ -622,12 +633,12 @@ def run(_context: str):
     P('DrawerSlideDrawerHole1', '27 mm', comment='Drawer box front to slide screw hole')
     P('DrawerSlideDrawerHole2', '230 mm')
     P('DrawerSlideDrawerHole3', '395 mm')
-    P('SlidePilotDia', '0.125 in', comment='Pilot holes for slide screws')
+    P('SlidePilotDia', '5 mm', comment='Slide screw holes in the box sides: 5 mm for Euro screws')
     P('SlidePilotDepth', '0.375 in')
     mel = MATERIAL in ('melamine', 'mdf')          # slides go on with Euro screws
-    P('CarcassSlidePilotDia', '5 mm' if mel else 'SlidePilotDia',
+    P('CarcassSlidePilotDia', '5 mm',
       comment='Slide holes in the carcass: 5 mm for Euro screws in melamine or MDF')
-    P('CarcassSlidePilotDepth', '12 mm' if mel else 'SlidePilotDepth')
+    P('CarcassSlidePilotDepth', '12 mm')
     P('DrawerRearGap', '0.75 in', comment='Drawer box back to rear mount rail')
     P('DrawerBoxBottomClear', f'{fmt(BOX_BOTTOM_CLEAR)} in', comment='Opening bottom to drawer box bottom')
     P('DrawerBoxTopClear', f'{fmt(BOX_TOP_CLEAR)} in', comment='Drawer box top to opening top')
@@ -641,6 +652,9 @@ def run(_context: str):
     P('HingeCupDia', '35 mm', comment='Blum-style cup hinge')
     P('HingeCupDepth', '12.5 mm')
     P('HingeCupInset', '22.5 mm', comment='Door hinge edge to cup centre')
+    P('HingeCupScrewOffset', '9.5 mm', comment='Cup screws: Blum 45/9.5 pattern, this far in from the cup centre')
+    P('HingeCupScrewSpacing', '45 mm', comment='Cup screws: apart, along the door edge')
+    P('HingeCupScrewDepth', '11 mm', comment='Cup screw holes: 5 mm for Euro screws')
     P('HingeFromEnd', '3.5 in', comment='Door top/bottom edge to cup centre')
     P('HingePlateSetback', '37 mm', comment='Carcass front edge to mounting plate screws')
     P('HingePlateHoleSpacing', '32 mm', comment='Mounting plate screws, vertical centres')
@@ -964,6 +978,11 @@ def run(_context: str):
             hx = f'{x0} + HingeCupInset' if side == 'left' else f'{x0} + {dx} - HingeCupInset'
             b.bore(dc, db, 'XZ', 'Hinge cups', [(hx, z) for z in hz], 'HingeCupDia',
                    '1 mm', 'HingeCupDepth + 1 mm', axis_dir=-1)
+            # 5 mm holes for the cup's two Euro screws (45/9.5), away from the hinge edge
+            sx = f'{hx} + HingeCupScrewOffset' if side == 'left' else f'{hx} - HingeCupScrewOffset'
+            b.bore(dc, db, 'XZ', 'Hinge cup screws', [(sx, f'{z} {pm} HingeCupScrewSpacing / 2') for z in hz
+                                                      for pm in '+-'], 'HingePlateHoleDia',
+                   '1 mm', 'HingeCupScrewDepth + 1 mm', axis_dir=-1)
             # mounting plate pilot holes in the carcass side on the hinge side
             pc, pb, w0, dw = side_bore(side, 'HingePlateHoleDepth')
             plate = []
@@ -1018,26 +1037,23 @@ def run(_context: str):
                  'through the sides)' if n_drawers else ''), 'confirmat'),
         (n_drawers, f'{SLIDE_SPECS[SLIDES]["name"]}, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
          'one pair per drawer', SLIDE_SPECS[SLIDES]['key']),
-        (n_drawers * (6 if mel else 12), '#8 x 5/8" flat-head screws' if SLIDES == 'heavy' else '#6 x 5/8" pan-head screws',
-         ('drawer slides: 6 into the box per drawer' if mel else
-          'drawer slides: 6 into the carcass and 6 into the box per drawer')
-         + (' - into 5/8" box sides use 1/2" screws' if b.ev('BoxPlyThick') < 0.7 * inch else ''),
-         SLIDE_SPECS[SLIDES]['screw']),
-        (n_drawers * 6 if mel else 0, 'Euro screws, 6.3 x 13 mm', f'drawer slides into the {MATERIAL} carcass, 6 per drawer '
+        (n_drawers * 12, 'Euro screws, 6.3 x 13 mm', 'drawer slides: 6 into the carcass and 6 into the box per drawer '
          '(5 mm holes are drilled)', 'slide_screw_euro'),
         (leg_count(WIDTH) if LEGS else 0, 'Adjustable cabinet legs, set to 4" (95-137 mm)',
          'under the bottom panel, see the leg positions above', 'leg'),
-        (leg_count(WIDTH) * 4 if LEGS else 0, '#8 x 5/8" pan-head screws', 'legs to the bottom, 4 each', 'leg_screw'),
-        (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
+        (leg_count(WIDTH) * 4 if LEGS else 0, 'Euro screws, 6.3 x 13 mm', 'legs to the bottom, 4 each (check the leg '
+         'plate holes pass a 6.3 mm screw)', 'slide_screw_euro'),
+        (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
          f'{n_leaves} door{"s" if n_leaves != 1 else ""}', 'hinge'),
         (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
-        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm' if euro else '#6 x 5/8" flat-head screws',
-         'hinge mounting plates, 2 each', 'plate_screw_euro' if euro else 'plate_screw_wood'),
-        (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges', 'cup_screw'),
+        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
+        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
         (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf', 'shelf_pin'),
         (n_drawers + n_leaves + n_false, 'Pulls or knobs',
          'one per drawer front, false front and door; holes are not drilled here', 'pull'),
-        (n_false * 2, 'False-front clips (or #8 x 1-1/4" screws through a cleat)', '2 per false front', 'false_clip'),
+        (n_drawers * 4, '#8 x 1-1/4" screws', 'drawer fronts: from inside the box, through the box front into the '
+         'back of the front, 4 each', 'top_screw'),
+        (n_false * 4, '#8 x 1-1/4" screws', 'false fronts: through a cleat, 4 each', 'top_screw'),
         (n_blind * 4, '#8 x 1-1/4" screws', 'blind panel, from inside through a cleat or the carcass edges', 'top_screw'),
         (0 if TOP else top_rail_screws, '#8 x 1-1/4" screws',
          'up through the top rails into the countertop - check the length suits your countertop', 'top_screw'),

@@ -363,8 +363,8 @@ def steps_for(built, names):
         heavy = v.get('slides') == 'heavy'
         steps.append(('Drawer slides', [],
                       'Separate each slide (press the release lever). Screw the cabinet members to the sides at '
-                      'the pre-drilled pilot holes and the drawer members to the box sides at theirs, #6 x 5/8" '
-                      'pan-head screws (1/2" into 5/8" box sides). Slide the boxes in and check they run.'
+                      'the pre-drilled 5 mm holes and the drawer members to the box sides at theirs, with 6.3 x 13 mm '
+                      'Euro screws. Slide the boxes in and check they run.'
                       + (' Heavy-duty slides: use all the screw holes.' if heavy else '')))
 
     fronts = pick(r'D\d+ Door', r'F\d+ False Front')
@@ -372,12 +372,13 @@ def steps_for(built, names):
         steps.append(('Drawer fronts', fronts,
                       'With the drawer box in, hold each front on with double-sided tape or clamps, 1/8" gaps '
                       'all round, lowest first. Open the drawer and screw through the box front into the back of '
-                      'the drawer front, 4 screws. Pulls: 3" hole centres, drill 3/16" through and bolt on.'))
+                      'the drawer front, 4 #8 x 1-1/4" screws. Pulls: 3" hole centres, drill 3/16" through and bolt on.'))
 
     doors = pick(r'Door.*', r'S\d+ Door.*', r'S\d+ Blind Panel')
     if doors:
-        txt = ('Press the hinges into the 35 mm cups in the doors, screw the mounting plates to the sides at the '
-               'pre-drilled holes, clip the doors on and adjust the hinge screws for even 1/8" gaps.')
+        txt = ('Set each hinge in its 35 mm cup and screw it down with 2 Euro screws into the pre-drilled 5 mm '
+               'holes. Screw the mounting plates to the sides at their 5 mm holes with Euro screws too, clip the '
+               'doors on and adjust the hinge screws for even 1/8" gaps.')
         if any('Blind' in d for d in doors):
             txt += ' The blind panel screws on from inside the cabinet; it does not open.'
         steps.append(('Doors', doors, txt))

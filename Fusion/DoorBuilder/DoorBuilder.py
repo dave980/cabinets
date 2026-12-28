@@ -199,8 +199,19 @@ def hardware_list(title, rows):
             catalog = json.load(f)
     except (OSError, ValueError):
         pass
-    out = []
+    merged = {}                      # one line per item: add up the quantities, join the uses
     for r in rows:
+        if not r[0]:
+            continue
+        k = r[1]
+        if k in merged:
+            m = merged[k]
+            note = m[2] + '; ' + r[2] if r[2] and r[2] not in m[2] else m[2]
+            merged[k] = (m[0] + r[0], m[1], note) + tuple(m[3:])
+        else:
+            merged[k] = tuple(r)
+    out = []
+    for r in merged.values():
         qty, item, note = r[0], r[1], r[2]
         if not qty:
             continue
@@ -329,6 +340,10 @@ def run(_context: str):
     P('HingeCupDia', '35 mm')
     P('HingeCupDepth', '12.5 mm')
     P('HingeCupInset', '22.5 mm', comment='Hinge edge to cup centre')
+    P('HingeCupScrewOffset', '9.5 mm', comment='Cup screws: Blum 45/9.5 pattern, this far in from the cup centre')
+    P('HingeCupScrewSpacing', '45 mm', comment='Cup screws: apart, along the door edge')
+    P('HingeCupScrewDepth', '11 mm', comment='Cup screw holes: 5 mm for Euro screws')
+    P('HingePlateHoleDia', '5 mm', comment='5 mm holes for Euro screws')
     P('HingeFromEnd', '3.5 in', comment='Top/bottom edge to hinge cup centre')
 
     inch = 2.54
@@ -422,6 +437,10 @@ def run(_context: str):
                 ys.append(f'{H} * 2 / 3')
             for y in ys:
                 b.hole(pieces, 'Hinge cup', hx, y, 'HingeCupDia', '-1 in', '1 in + HingeCupDepth')
+                sx = f'{hx} + HingeCupScrewOffset' if HINGE_SIDE == 'left' else f'{hx} - HingeCupScrewOffset'
+                for pm in '+-':
+                    b.hole(pieces, 'Hinge cup screw', sx, f'{y} {pm} HingeCupScrewSpacing / 2', 'HingePlateHoleDia',
+                           '-1 in', '1 in + HingeCupScrewDepth')
             n_hinges += len(ys)
         b.group(start, label)
 
@@ -442,11 +461,11 @@ def run(_context: str):
     ]
     if KIND == 'door':
         hw += [
-            (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
+            (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
              f'{n} door{"s" if n != 1 else ""}', 'hinge'),
             (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
-            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'plate_screw_euro'),
-            (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges', 'cup_screw'),
+            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
+            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
         ]
     title = (f'{"Drawer fronts" if KIND == "drawer" else "Doors"} {STYLE} {fmt(WIDTH)}w - '
              + ', '.join(fmt(h) for h in HEIGHTS) + ' high')

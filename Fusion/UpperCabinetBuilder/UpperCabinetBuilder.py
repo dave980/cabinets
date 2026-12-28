@@ -275,8 +275,19 @@ def hardware_list(title, rows):
             catalog = json.load(f)
     except (OSError, ValueError):
         pass
-    out = []
+    merged = {}                      # one line per item: add up the quantities, join the uses
     for r in rows:
+        if not r[0]:
+            continue
+        k = r[1]
+        if k in merged:
+            m = merged[k]
+            note = m[2] + '; ' + r[2] if r[2] and r[2] not in m[2] else m[2]
+            merged[k] = (m[0] + r[0], m[1], note) + tuple(m[3:])
+        else:
+            merged[k] = tuple(r)
+    out = []
+    for r in merged.values():
         qty, item, note = r[0], r[1], r[2]
         if not qty:
             continue
@@ -445,6 +456,9 @@ def run(_context: str):
     P('HingeCupDia', '35 mm', comment='Blum-style cup hinge')
     P('HingeCupDepth', '12.5 mm')
     P('HingeCupInset', '22.5 mm', comment='Door hinge edge to cup centre')
+    P('HingeCupScrewOffset', '9.5 mm', comment='Cup screws: Blum 45/9.5 pattern, this far in from the cup centre')
+    P('HingeCupScrewSpacing', '45 mm', comment='Cup screws: apart, along the door edge')
+    P('HingeCupScrewDepth', '11 mm', comment='Cup screw holes: 5 mm for Euro screws')
     P('HingeFromEnd', '3.5 in', comment='Door top/bottom edge to cup centre')
     P('HingePlateSetback', '37 mm', comment='Carcass front edge to mounting plate screws')
     P('HingePlateHoleSpacing', '32 mm', comment='Mounting plate screws, vertical centres')
@@ -581,6 +595,10 @@ def run(_context: str):
         hx = f'{x0} + HingeCupInset' if side == 'left' else f'{x0} + {dx} - HingeCupInset'
         b.bore(dc, db, 'XZ', 'Hinge cups', [(hx, z) for z in hz], 'HingeCupDia',
                '1 mm', 'HingeCupDepth + 1 mm', axis_dir=-1)
+        sx = f'{hx} + HingeCupScrewOffset' if side == 'left' else f'{hx} - HingeCupScrewOffset'
+        b.bore(dc, db, 'XZ', 'Hinge cup screws', [(sx, f'{z} {pm} HingeCupScrewSpacing / 2') for z in hz
+                                                  for pm in '+-'], 'HingePlateHoleDia',
+               '1 mm', 'HingeCupScrewDepth + 1 mm', axis_dir=-1)
         pc, pb, w0, dw = side_bore(side, 'HingePlateHoleDepth')
         plate = []
         for z in hz:
@@ -635,12 +653,11 @@ def run(_context: str):
     studs = max(1, int(WIDTH // 16) + 1)
     hw = [
         (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery', 'confirmat'),
-        (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay (Blum CLIP top or similar)',
+        (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
          f'{n_leaves} door{"s" if n_leaves != 1 else ""}', 'hinge'),
         (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
-        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm' if euro else '#6 x 5/8" flat-head screws',
-         'hinge mounting plates, 2 each', 'plate_screw_euro' if euro else 'plate_screw_wood'),
-        (n_hinges * 2, '#6 x 5/8" screws', 'hinge cups, 2 each - not needed with press-in hinges', 'cup_screw'),
+        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
+        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
         (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf', 'shelf_pin'),
         (n_leaves, 'Pulls or knobs', 'one per door; holes are not drilled here', 'pull'),
         (n_blind * 4, '#8 x 1-1/4" screws', 'blind panel, from inside through a cleat or the carcass edges', 'top_screw'),
