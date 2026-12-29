@@ -517,7 +517,28 @@ HW_COLS = ['Key', 'Item', 'On hand', 'Unit', 'Reorder at', 'Pack', 'Pack price',
 MOVE_COLS = ['Date', 'Job', 'Item', 'Change', 'Notes']
 NOMINAL = {'3/4': 19.05, '5/8': 15.875, '1/2': 12.7, '1/4': 6.35, '1/8': 3.175}
 SHEET_MM2 = 1219.0 * 2440.0
-SHARE = {'glue': 0.1}     # the parts list says 1 bottle a cabinet; a cabinet uses about a tenth of one
+SHOP_KEYS = {'glue'}      # shop supplies: covered by the shop supplies percentage, not counted or priced
+# Costing table rows: (setting name, cost key, value as written when the row is added, notes)
+SETTINGS = [
+    ('Scrap allowance', 'scrap', '20 %', 'Added to the sheet area each cabinet uses, for kerfs, edge margins and the scrap that is not kept. Each export shows its real scrap, so set this from those.'),
+    ('HST', 'hst', '13 %', 'Ontario, on materials'),
+    ('Shop supplies', 'shop', '3 %', 'Of the materials: glue, sandpaper, finish and other small supplies that are not priced one by one'),
+    ('Labour rate', 'labour_rate', '20 $/h', 'Full rate for assembly and for work at the machine (loading sheets, tool changes)'),
+    ('Labour while the machine cuts', 'machine_labour', '25 %', 'Of the labour rate, for the time the machine runs on its own'),
+    ('Machine power', 'kw', '2.5 kW', 'Spindle, steppers and dust collection while cutting'),
+    ('Electricity', 'kwh_price', '0.15 $/kWh', 'Ontario, all in'),
+    ('Machine wear', 'wear', '1 $/h', 'Bits, spoilboard and upkeep, per hour of cutting'),
+    ('Machine time factor', 'time_factor', '1', 'Times the G-code estimate; set it from the Job Timer real times'),
+    ('Job setup', 'setup_min', '20 min', 'A job (each export, or each cabinet when priced on its own): home, check the bits in the tool changer, load the files, dry run'),
+    ('Sheet handling', 'handling_min', '10 min', 'A sheet: load, square, zero, height map, unload (half for a flipped part)'),
+    ('Tool change', 'tool_change_min', '1.5 min', 'Dust shoe off and on'),
+    ('Pause', 'pause_min', '3 min', 'Offcut screws'),
+    ('Assembly per cabinet', 'asm_cabinet', '1 h', 'Carcass, back and getting it ready to install'),
+    ('Assembly per drawer', 'asm_drawer', '0.5 h', 'Box, slides, front and pull'),
+    ('Assembly per door', 'asm_door', '0.25 h', 'Hinges, plates, hanging and adjusting'),
+    ('Assembly per front', 'asm_front', '0.25 h', 'Doors and drawer fronts made on their own'),
+    ('Edge hole by hand', 'edge_hole_min', '0.5 min', 'Each edge pilot drilled at assembly'),
+]
 
 
 def _num(v, default=0.0):
@@ -557,9 +578,30 @@ def hw_render(text, t):
     return '\n'.join(lines)
 
 
+def _value(v):
+    """'20 %' -> 0.2, '2.5 kW' -> 2.5"""
+    m = re.search(r'[-+]?\d*\.?\d+', str(v))
+    if not m:
+        return None
+    x = float(m.group(0))
+    return x / 100 if '%' in str(v) else x
+
+
 def _setting(t, name, default):
     r = next((r for r in t['costing'] if r['Setting'].lower() == name.lower()), None)
-    return _num(r['Value'], default * 100) / 100 if r else default
+    v = _value(r['Value']) if r else None
+    return default if v is None else v
+
+
+def costing(t):
+    """{cost key: value} for every setting in the table."""
+    out = {}
+    for name, key, _, _ in SETTINGS:
+        r = next((r for r in t['costing'] if r['Setting'].lower() == name.lower()), None)
+        v = _value(r['Value']) if r else None
+        if v is not None:
+            out[key] = v
+    return out
 
 
 def sheet_key(r):
@@ -571,7 +613,7 @@ def prices(t):
     return dict(sheets={sheet_key(r): _num(r['Price']) for r in t['sheets'] if _num(r['Price'])},
                 hw={r['Key']: dict(pack=int(_num(r['Pack'], 1)) or 1, price=_num(r['Pack price']))
                     for r in t['hardware'] if r['Key']},
-                scrap=_setting(t, 'Scrap allowance', 0.20), hst=_setting(t, 'HST', 0.13))
+                scrap=_setting(t, 'Scrap allowance', 0.20), hst=_setting(t, 'HST', 0.13), costing=costing(t))
 
 
 def write_prices(path):
@@ -603,6 +645,10 @@ def hw_state():
     for r in t['hardware']:
         pack = _num(r['Pack'], 1) or 1
         r['each'] = round(_num(r['Pack price']) / pack, 4)
+    have = {r['Setting'].lower() for r in t['costing']}
+    for name, key, val, note in SETTINGS:              # settings not in the file yet show their defaults
+        if name.lower() not in have:
+            t['costing'].append({'Setting': name, 'Value': val, 'Notes': note})
     return dict(t, scrap=_setting(t, 'Scrap allowance', 0.20), hst=_setting(t, 'HST', 0.13), to_buy=_to_buy(t),
                 writable=bool(token()), url=f'https://github.com/{REPO}/blob/{BRANCH}/{HW_PATH}')
 
@@ -626,11 +672,15 @@ def hw_change(d):
     if a == 'setting':
         r = next((r for r in t['costing'] if r['Setting'].lower() == d['name'].lower()), None)
         if r is None:
-            raise KeyError(f'no setting {d["name"]}')
+            spec = next((x for x in SETTINGS if x[0].lower() == d['name'].lower()), None)
+            if spec is None:
+                raise KeyError(f'no setting {d["name"]}')
+            r = {'Setting': spec[0], 'Value': spec[2], 'Notes': spec[3]}
+            t['costing'].append(r)
         v = _num(d['value'], -1)
-        if not 0 <= v <= 100:
-            raise KeyError('Give a percentage from 0 to 100.')
-        r['Value'] = f'{_fmt(v)} %'
+        if v < 0 or ('%' in r['Value'] and v > 100):
+            raise KeyError('Give a number of 0 or more' + (' (a percentage up to 100).' if '%' in r['Value'] else '.'))
+        r['Value'] = re.sub(r'[-+]?\d*\.?\d+', _fmt(v), r['Value'], count=1)
         msg = f'Costing: {r["Setting"]} {r["Value"]}'
     elif a == 'add':
         if d.get('kind') == 'sheet':
@@ -700,8 +750,8 @@ def _export_needs(folder):
         for r in rows[2:]:
             if not r or not r[0].strip() or ki >= len(r) or not r[ki]:
                 continue
-            q = _num(r[0], 0) * SHARE.get(r[ki], 1)
-            if q:
+            q = _num(r[0], 0)
+            if q and r[ki] not in SHOP_KEYS:
                 hw.setdefault(r[ki], [r[1], 0])[1] += q
     sheets, parts_mm2, off_mm2, n_sheets = {}, 0.0, 0.0, 0
     summ = os.path.join(folder, 'summary.txt')
@@ -724,6 +774,55 @@ def _export_needs(folder):
                  offcuts=round(off_mm2 / total, 3) if total else 0,
                  scrap=round(1 - (parts_mm2 + off_mm2) / total, 3) if total else 0)
     return hw, sheets, scrap
+
+
+FUSION = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'Fusion')
+
+
+def _load(path, name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, os.path.join(FUSION, path))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _job_labour(folder, sheets, cset):
+    """Machine time, machine and labour cost for an export, from its G-code and cut list."""
+    cc = _load('CabinetTools/cabinet_cost.py', 'inv_cost')
+    nt = _load('CabinetExport/nc_time.py', 'inv_nc_time')
+    c = dict(cc.COSTING, **{k: v for k, v in cset.items() if k in cc.COSTING})
+    files = sorted(os.listdir(folder))
+    ncs = [os.path.join(folder, f) for f in files if f.endswith('.nc')]
+    raw, holes = [], 0
+    cl = os.path.join(folder, 'cutlist.csv')
+    if os.path.isfile(cl):
+        for r in csv.DictReader(open(cl, newline='')):
+            raw.append(r['Part'])
+            holes += int(_num(r.get('Edge holes by hand', 0)))
+    batch = bool(raw) and all(re.match(r'^[A-Z] ', n) for n in raw)     # batch exports prefix the cabinet letter
+    names = [n[2:] for n in raw] if batch else raw
+    cabinets = {n[0] for n in raw} if batch else None
+    info = dict(edge_holes=holes, sheets=sheets, flips=len([f for f in files if f.startswith('flip_') and f.endswith('.nc')]),
+                drawers=sum(1 for n in names if re.search(r'(^|\s)D\d+ Bottom$', n)),
+                doors=sum(1 for n in names if 'Door' in n and not re.search(r'(^|\s)D\d+ Door', n)),
+                fronts=len({n for n in names if re.match(r'F\d+ ', n)}), carcass=True)
+    if ncs:
+        t = nt.estimate(ncs)
+        info.update(cut=t['cut'] + t['dwell'], tool_changes=t['tool_changes'], pauses=t['pauses'])
+    else:
+        info.update(cut=None)
+    lb = cc.labour(info, c)
+    if not any(re.search(r'Side|Bottom$|Back', n) for n in names):
+        lb['assembly'] -= c['asm_cabinet'] * c['labour_rate']
+        lb['assembly_h'] -= c['asm_cabinet']
+    n_cab = len(cabinets) if cabinets else 1
+    if n_cab > 1:                                  # a batch: carcass assembly once per cabinet
+        lb['assembly_h'] += (n_cab - 1) * c['asm_cabinet']
+        lb['assembly'] += (n_cab - 1) * c['asm_cabinet'] * c['labour_rate']
+    lb = {k: round(v, 2) for k, v in lb.items()}
+    lb.update(has_gcode=bool(ncs), rate=c['labour_rate'], machine_share=c['machine_labour'], shop=c['shop'])
+    return lb
 
 
 def _folder(exports_dir, name):
@@ -756,9 +855,14 @@ def check(exports_dir, name):
                          need=n, on_hand=on, short=max(0, n - on), each=round(each, 4), cost=round(n * each, 2),
                          listed=r is not None))
     sheet_cost = sum(x['cost'] for x in rows if x['kind'] == 'sheet')
+    cset = costing(t)
+    try:
+        lb = _job_labour(_folder(exports_dir, name), scrap['sheets'], cset)
+    except Exception as e:
+        lb = dict(error=str(e))
     offcut_value = sheet_cost * scrap['offcuts']          # sheet money that stays on the shelf as offcuts
     return dict(folder=name, rows=rows, built=built, scrap=scrap, allowance=_setting(t, 'Scrap allowance', 0.20),
-                sheet_cost=round(sheet_cost, 2), offcut_value=round(offcut_value, 2), hw_cost=round(sum(x['cost'] for x in rows if x['kind'] == 'hardware'), 2),
+                labour=lb, hst=_setting(t, 'HST', 0.13), sheet_cost=round(sheet_cost, 2), offcut_value=round(offcut_value, 2), hw_cost=round(sum(x['cost'] for x in rows if x['kind'] == 'hardware'), 2),
                 short=[x for x in rows if x['short'] and x['listed']], unlisted=[x['item'] for x in rows if not x['listed']])
 
 

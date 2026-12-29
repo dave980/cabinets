@@ -128,9 +128,8 @@ a{color:var(--acc)}
   <div class="card"><h2>Stock and prices</h2>
     <div class="mute" id="ivnote">Full sheets and hardware on the shelf, and what they cost. Every cabinet you build is priced from here.</div></div>
   <div id="ivbuy"></div>
-  <div class="card"><h2>Costing</h2>
-    <label class="f"><span>Scrap allowance<small>% added to the sheet area each cabinet uses. Each export's stock check shows its real scrap.</small></span><input type="text" id="iv_scrap" inputmode="decimal" style="width:30%"></label>
-    <label class="f"><span>HST</span><input type="text" id="iv_hst" inputmode="decimal" style="width:30%"></label>
+  <div class="card"><h2>Costing</h2><div class="mute">Scrap, shop supplies, labour and machine time, used for every cabinet's cost.</div>
+    <div id="ivcost"></div>
     <div class="row" style="margin-top:8px"><button class="btn sec" id="ivsave">Save</button></div></div>
   <div class="card"><h2>Full sheets</h2><div id="ivsheets"></div><div class="row" style="margin-top:8px"><button class="btn sec" id="ivaddsheet">Add a sheet type</button></div></div>
   <div class="card"><h2>Hardware</h2><div id="ivhw"></div><div class="row" style="margin-top:8px"><button class="btn sec" id="ivaddhw">Add an item</button></div></div>
@@ -277,21 +276,27 @@ function ivRow(kind,r){const isS=kind=='sheet',key=isS?(r.Material.toLowerCase()
     c.append(b)}
   return c}
 function drawInv(){$('#ivnote').innerHTML='Full sheets and hardware on the shelf, and what they cost. Every cabinet you build is priced from here. Offcuts are on the Sheet goods tab. <a target="_blank" href="'+IV.url+'">Open on GitHub</a>'+(IV.writable?'':'<br><span class="bad">Read-only: the app has no GitHub token, so changes cannot be saved.</span>');
-  $('#iv_scrap').value=Math.round(IV.scrap*1000)/10;$('#iv_hst').value=Math.round(IV.hst*1000)/10;
+  const CC=$('#ivcost');CC.innerHTML='';for(const r of IV.costing){const m=String(r.Value).match(/^\s*([-+]?[\d.]+)\s*(.*)$/);if(!m)continue;
+    const inp=el('input',{type:'text',inputMode:'decimal',value:m[1],style:'width:22%'});inp.dataset.name=r.Setting;inp.dataset.old=m[1];
+    CC.append(el('label',{className:'f'},el('span',{},r.Setting,el('small',{textContent:r.Notes})),inp,el('span',{className:'mute',style:'flex:0 0 52px',textContent:m[2]})))}
   const B=$('#ivbuy');B.innerHTML='';if(IV.to_buy.length){const c=el('div',{className:'card'},el('h2',{textContent:'To buy'}));for(const t of IV.to_buy)c.append(el('div',{className:'item'},el('div',{className:'t',textContent:t.item}),el('span',{className:'bad',textContent:t.on_hand+' left (reorder at '+t.reorder_at+')'})));B.append(c)}
   const S=$('#ivsheets');S.innerHTML='';for(const r of IV.sheets)S.append(ivRow('sheet',r));
   const H=$('#ivhw');H.innerHTML='';for(const r of IV.hardware)H.append(ivRow('hardware',r));
   const M=$('#ivmoves');M.innerHTML='';const mv=IV.moves.slice(-12).reverse();if(!mv.length)M.textContent='Nothing yet.';for(const m of mv)M.append(el('div',{textContent:m.Date+'  '+m.Item+'  '+m.Change+'  '+(m.Job?m.Job+'  ':'')+m.Notes}));
   for(const i of ['#ivaddsheet','#ivaddhw','#ivsave'])$(i).style.display=IV.writable?'':'none'}
-$('#ivsave').onclick=async()=>{const s=+$('#iv_scrap').value,h=+$('#iv_hst').value;if(isNaN(s)||isNaN(h))return toast('Numbers only, in %');
-  if(s!=Math.round(IV.scrap*1000)/10)await ivDo({action:'setting',name:'Scrap allowance',value:s},'Scrap allowance '+s+'%');
-  if(h!=Math.round(IV.hst*1000)/10)await ivDo({action:'setting',name:'HST',value:h},'HST '+h+'%')};
+$('#ivsave').onclick=async()=>{const ch=[...document.querySelectorAll('#ivcost input')].filter(i=>i.value.trim()!==i.dataset.old);if(!ch.length)return toast('Nothing changed');
+  for(const i of ch){if(isNaN(+i.value))return toast(i.dataset.name+': a number, please')}
+  for(const i of ch)await ivDo({action:'setting',name:i.dataset.name,value:+i.value},'Saved '+ch.length+' setting'+(ch.length>1?'s':''))};
 $('#ivaddsheet').onclick=()=>{const m=prompt('Material (Plywood, Hardboard, Melamine, MDF...)','Plywood');if(!m)return;const t=prompt('Nominal thickness, as a fraction: 3/4, 5/8, 1/2, 1/4 or 1/8','3/4');if(!t)return;const p=prompt('Price per 4 x 8 sheet, CAD before tax');if(p===null||isNaN(+p))return;ivDo({action:'add',kind:'sheet',material:m,thickness:t,price:+p,supplier:prompt('Supplier','Home Depot')||''},'Added '+m+' '+t)};
 $('#ivaddhw').onclick=()=>{const it=prompt('Item (what it is, size)');if(!it)return;const pk=prompt('Items in a pack','1');const pp=prompt('Price for the pack, CAD before tax');if(pp===null||isNaN(+pp))return;ivDo({action:'add',kind:'hardware',item:it,pack:+pk||1,pack_price:+pp,unit:prompt('Counted in (screws, pairs, each...)','each')||'each',supplier:prompt('Supplier','Home Depot')||''},'Added '+it)};
 async function stockCheck(folder,out,btn){btn.disabled=true;out.innerHTML='<div class="mute">Checking the stock...</div>';
   try{const c=await api('/api/stockcheck',{folder});out.innerHTML='';const box=el('div',{style:'margin-top:10px'});
     const s=c.scrap;box.append(el('div',{className:'mute',textContent:s.sheets+' full sheets: parts '+pct(s.parts)+', offcuts kept '+pct(s.offcuts)+', scrap '+pct(s.scrap)+' (the allowance is '+pct(c.allowance)+').'}));
     box.append(el('div',{style:'margin:4px 0',innerHTML:'<b>Job cost: '+money(c.sheet_cost+c.hw_cost)+'</b> <span class="mute">('+money(c.sheet_cost)+' whole sheets, '+money(c.hw_cost)+' hardware, before tax)</span>'}));
+    const lb=c.labour||{};if(lb.error)box.append(el('div',{className:'mute',textContent:'No machine or labour estimate: '+lb.error}));
+    else{const hm=h=>{const m=Math.round(h*60);return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min':m+' min'};
+      box.append(el('div',{className:'mute',textContent:(lb.has_gcode?'Machine '+hm(lb.machine_h)+' cutting (electricity '+money(lb.electricity)+', wear '+money(lb.wear)+'), ':'No G-code in this export, so no machine time. ')+'labour '+money(lb.machine_labour+lb.attended+lb.assembly)+': machine running at '+Math.round(lb.machine_share*100)+'% '+money(lb.machine_labour)+', setup and at the machine '+hm(lb.attended_h)+' '+money(lb.attended)+', assembly '+hm(lb.assembly_h)+' '+money(lb.assembly)+'.'}));
+      const mat=(c.sheet_cost-(c.offcut_value||0)+c.hw_cost)*(1+lb.shop);box.append(el('div',{innerHTML:'<b>Job total: '+money(mat*(1+c.hst)+lb.electricity+lb.wear+lb.machine_labour+lb.attended+lb.assembly)+'</b> <span class="mute">(sheets less offcuts kept, hardware and '+Math.round(lb.shop*100)+'% shop supplies with HST, machine, labour)</span>'}))}
     if(c.offcut_value)box.append(el('div',{className:'mute',textContent:'Of the sheets, '+money(c.sheet_cost-c.offcut_value)+' goes into parts and scrap and '+money(c.offcut_value)+' stays on the shelf as offcuts.'}));
     for(const r of c.rows){box.append(el('div',{className:'item'},el('div',{className:'t',textContent:r.item+(r.listed?'':'  (not on the stock list)')}),el('span',{className:r.short&&r.listed?'bad':'mute',textContent:'need '+r.need+', have '+r.on_hand+(r.short&&r.listed?', short '+r.short:'')})))}
     if(c.built)box.append(el('div',{className:'ok',textContent:'Already marked as built: its parts were taken off the stock.'}));

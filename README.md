@@ -265,7 +265,14 @@ works out the cost of one item), reorder points, the costing settings (scrap all
   next to the allowance, so the allowance can be set from real jobs. **Mark as built** takes the hardware and the
   full sheets off the stock (it asks how many full sheets were used, in case some parts came from offcuts) and logs
   it; an export can only be marked once.
-- Glue is listed as a bottle per cabinet but counted and costed as a tenth of one.
+- **Shop, machine and labour** (Costing table, all editable on the Stock tab): shop supplies (default 3 % of the
+  materials; glue and other small supplies are not priced or counted one by one), and labour at the labour rate
+  (default $20/h): 25 % of it while the machine cuts on its own, the full rate for job setup, loading sheets and flipped
+  parts, tool changes, pauses and assembly. Machine time is estimated from G-code written for the cabinet on its own
+  sheets (`Fusion/CabinetExport/nc_time.py`: feeds, rapids and acceleration from the machine reference), times a
+  factor to set from the Job Timer's real times; electricity is machine power x hours x the price per kWh, plus a
+  wear rate per hour. Assembly is per cabinet, per drawer, per door and per edge hole drilled by hand.
+  CABINET COST = materials with HST + machine + labour; the cost CSV has every line.
 
 ### Assembly instructions (every export)
 
