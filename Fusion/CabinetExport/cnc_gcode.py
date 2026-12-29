@@ -671,7 +671,8 @@ def write_files(ops, out_dir, stem, thick, material, mode, writer, label, single
                 _comment('MADE BY CABINETS CNC_GCODE.PY - NO VCARVE - MM'),
                 _comment(f'SHEET {thick:.2f} MM {material} - THROUGH CUTS {INTO} INTO SPOILBOARD'),
                 _comment('G54 X0 AT FENCE - Y0 SHEET REAR EDGE ON TILE 1'),
-                _comment('Z0 SHEET TOP AT MACHINE X-400 Y-575 SET ON TILE 1'),
+                _comment('Z0 SHEET TOP AT MACHINE X-400 Y-575 '
+                         + ('SET ON TILE 1' if mode == 'rip' else '- SET AGAIN AT EACH BIT CHANGE')),
                 _comment('TOOLS ' + ' '.join(f'T{t}' for t in tools)),
                 _comment(f'CLEARANCE Z{writer.clear}')]
         for t in tools:
