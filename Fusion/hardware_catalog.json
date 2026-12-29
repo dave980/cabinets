@@ -1,12 +1,12 @@
 {
     "_about": "Standard hardware for the cabinet scripts. Each script's hardware list looks items up here by key and adds the part code, supplier, pack size and packs to order. Edit this file to change suppliers or parts - the scripts read it every run. 'pack' is how many come in one package (1 = sold singly / per pair). Prices are not stored - check the supplier.",
     "confirmat": {
-        "item": "Confirmat screw, 7 x 50 mm, flat head, #3 Pozi",
-        "code": "Amazon.ca (7 x 50 mm confirmat, pack of 50)",
+        "item": "Confirmat screw, 7 x 50 mm, countersunk, hex socket",
+        "code": "uxcell 7x50mm, Amazon.ca",
         "supplier": "Amazon.ca",
-        "pack": 50,
-        "price": 25.0,
-        "price_note": "estimate: Rockler US $17.99 a pack of 50, about $25 CAD"
+        "pack": 100,
+        "price": 38.69,
+        "price_note": "Amazon.ca 2026-12-28: $38.69 for 100"
     },
     "slide_pair": {
         "item": "Drawer slides, side mount, 3-fold ball bearing, full extension, soft close, 20\", 100 lb (pair)",
@@ -195,16 +195,16 @@
     "_sheets": {
         "_about": "Price per 4 x 8 sheet, CAD before tax. Key: material then nominal thickness. A part is matched to the nearest nominal thickness.",
         "plywood 3/4": {
-            "price": 85.0,
-            "note": "birch, RONA / Kent 2026-12-14: $80 to $90"
+            "price": 74.98,
+            "note": "HDG sanded birch, Home Depot Collingwood 2026-12-28"
         },
         "plywood 5/8": {
             "price": 78.0,
             "note": "birch, estimate"
         },
         "plywood 1/2": {
-            "price": 72.99,
-            "note": "birch, RONA 2026-12-14"
+            "price": 52.98,
+            "note": "Metrie sanded birch, Home Depot Collingwood 2026-12-28"
         },
         "plywood 1/4": {
             "price": 54.59,
