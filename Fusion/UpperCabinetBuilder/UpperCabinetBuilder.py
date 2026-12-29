@@ -434,7 +434,7 @@ def run(_context: str):
     P('CabinetHeight', f'{fmt(HEIGHT)} in', comment='Top to bottom (standard 30, 36 or 42)')
     P('CabinetDepth', f'{fmt(DEPTH)} in', comment='Front of carcass to wall (standard 12")')
     P('PlyThick', f'{ply_inches(PLY):.4f} in', comment='Sides, top, bottom, rails, doors')
-    P('ShelfThick', f'{ply_inches(BOX_PLY):.4f} in', comment='Shelves')
+    P('ShelfThick', f'{ply_inches(PLY):.4f} in', comment='Shelves: carcass ply (stiffer than thinner stock)')
     P('PlyThin', f'{ply_inches(BACK_PLY):.4f} in', comment='Back panel')
     grooved = ply_inches(BACK_PLY) < 0.5
     P('BackGrooveDepth', '0.25 in' if grooved else '0 in',
@@ -637,7 +637,7 @@ def run(_context: str):
 
     app.activeViewport.fit()
     msg = (f'Built a {fmt(WIDTH)}" x {fmt(HEIGHT)}" upper cabinet, {b.ev(D) / inch:.3g}" deep.\n'
-           f'Thicknesses: carcass {PLY} {MATERIAL} ({ply_inches(PLY):.3f}"), shelves {BOX_PLY} ({ply_inches(BOX_PLY):.3f}"), '
+           f'Thicknesses: carcass {PLY} {MATERIAL} ({ply_inches(PLY):.3f}"), shelves {PLY} ({ply_inches(PLY):.3f}"), '
            f'back {BACK_PLY} ({ply_inches(BACK_PLY):.3f}").\n'
            f'{len(leaves)} door{"s" if len(leaves) > 1 else ""}'
            + (f' hinged on the {leaves[0][3]}' if len(leaves) == 1 else '')

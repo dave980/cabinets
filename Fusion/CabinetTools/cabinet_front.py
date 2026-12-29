@@ -63,7 +63,7 @@ DEFAULTS = dict(
     job='', type='base', corner_kind='base', sections='5, 6, 8, 10', slides='standard',
     openings=CHEST_LAYOUT['standard'], heights='4.825, 5.815, 7.795, 9.775', front_kind='drawer',
     front_style='shaker', hinge='left', blind_side='left', inside='shelves', top=True, back=True,
-    shelf=True, support='kick plate', material='plywood', ply='3/4', box_ply='5/8', thin_ply='1/4', back_ply='1/8', bottom_ply='1/2',
+    shelf=True, support='kick plate', material='plywood', ply='3/4', box_ply='1/2', thin_ply='1/4', back_ply='1/8', bottom_ply='1/2',
     width=24, height=36, depth=24, overhang=1, false_front=6, door_width=18, wall1=36, wall2=36,
 )
 
@@ -117,7 +117,7 @@ FIELDS = [
      'MDF: to be painted. Boxes, shelves and backs stay plywood; the cost includes primer and paint.'),
     ('ply', 'Carcass, doors and fronts', 'text', CABINETS + ('fronts',),
      '3/4 or 5/8, or the measured thickness: 0.71 or 18 mm.'),
-    ('box_ply', 'Drawer boxes and shelves', 'text', CABINETS, '5/8 saves money; 3/4 if you prefer.'),
+    ('box_ply', 'Drawer boxes', 'text', CABINETS, '1/2 (5 x 40 confirmats at the corners); 5/8 or more uses the 7 x 50 ones. Shelves are cut from the carcass ply.'),
     ('thin_ply', 'Drawer bottoms', 'text', CABINETS, '1/4 ply or hardboard.'),
     ('back_ply', 'Back panel', 'text', CABINETS, '1/8 hardboard slides into grooves, no fasteners. '
      '1/2 or more is screwed on with confirmats.'),

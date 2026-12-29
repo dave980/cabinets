@@ -72,7 +72,7 @@ LEGS = False                   # True: adjustable legs under the bottom instead 
 TOP_OVERHANG = 1.0             # inches the top sticks out past the box (front, sides, back)
 FLOOR = False                  # True: no kick and no legs; the bottom sits on the floor (e.g. under a machine)
 PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measured (0.71, 18 mm)
-BOX_PLY = '5/8'                # drawer boxes and shelves
+BOX_PLY = '1/2'                # drawer boxes (shelves are carcass ply)
 THIN_PLY = '1/4'               # drawer bottoms (1/4 ply or hardboard)
 BACK_PLY = '1/8'               # back panel: 1/8 hardboard in a groove (no fasteners); 1/2 or more is confirmat-screwed
 HINGES = 'generic'            # 'generic' (Chibery: screws in the box) or 'blum' (Euro screws, 45/9.5 cup holes)
@@ -285,28 +285,30 @@ class Builder:
         return [f'{s} + ConfirmatEdgeInset + ( {e} - {s} - 2 * ConfirmatEdgeInset ) * {k} / {n - 1}'
                 for k in range(n)]
 
-    def confirmat(self, face, edge, kind, name, centers, outer, adir, face_t='BasePlyThick'):
+    def confirmat(self, face, edge, kind, name, centers, outer, adir, face_t='BasePlyThick', size=''):
         """Confirmat joint: screw goes in through the outer face of `face`
         (at model coordinate `outer`) travelling in direction adir (+1 / -1)
         along the plane's normal axis, into the edge of `edge`.
         face / edge are (component, body). face_t is the face panel's thickness
-        where the screw passes (less than the plywood where the joint is in a dado)."""
+        where the screw passes (less than the plywood where the joint is in a dado). size: '' for the
+        7 x 50 confirmats, 'Box' for the 5 x 40 ones in drawer boxes thinner than 5/8"."""
+        L, SH, HD, PI = (f'Confirmat{size}{k}' for k in ('Length', 'ShankHole', 'HeadDia', 'Pilot'))
         T = f'( {face_t} )'      # bracketed: face_t can be an expression (a side thinned by a dado)
         fc, fb = face
         ec, eb = edge
         # clearance hole through the face panel
-        sk, sg = self.circles(fc, kind, f'{name} clearance', centers, 'ConfirmatShankHole')
+        sk, sg = self.circles(fc, kind, f'{name} clearance', centers, SH)
         a = f'{outer} - 1 mm' if adir > 0 else f'{outer} - {T} - 1 mm'
         self.extrude(fc, sk, sg, a, f'{T} + 2 mm', CUT, [fb])
         # 90 degree countersink at the outer face
-        sk, sg = self.circles(fc, kind, f'{name} countersink', centers, 'ConfirmatHeadDia')
-        self.extrude(fc, sk, sg, outer, '( ConfirmatHeadDia - ConfirmatShankHole ) / 2', CUT, [fb],
+        sk, sg = self.circles(fc, kind, f'{name} countersink', centers, HD)
+        self.extrude(fc, sk, sg, outer, f'( {HD} - {SH} ) / 2', CUT, [fb],
                      axis_dir=adir, taper=CSK_TAPER)
         # pilot into the edge of the mating panel
-        sk, sg = self.circles(ec, kind, f'{name} pilot', centers, 'ConfirmatPilot')
+        sk, sg = self.circles(ec, kind, f'{name} pilot', centers, PI)
         iface = f'{outer} + {T}' if adir > 0 else f'{outer} - {T}'
-        a = f'{iface} - 1 mm' if adir > 0 else f'{iface} - ( ConfirmatLength - {T} + 2 mm )'
-        self.extrude(ec, sk, sg, a, f'ConfirmatLength - {T} + 3 mm', CUT, [eb])
+        a = f'{iface} - 1 mm' if adir > 0 else f'{iface} - ( {L} - {T} + 2 mm )'
+        self.extrude(ec, sk, sg, a, f'{L} - {T} + 3 mm', CUT, [eb])
         return len(centers)
 
     def group(self, start, name):
@@ -515,8 +517,8 @@ PLY_PROMPT = ('Plywood thickness for the carcass, doors and drawer fronts?\n\n'
               'Nominal plywood is usually a little thinner than its name, so measure once you have it.')
 
 
-BOX_PROMPT = ('Thickness for the drawer boxes and shelves?\n\n'
-              '5/8 saves plywood and weight; type the same as the carcass to use one sheet type.')
+BOX_PROMPT = ('Thickness for the drawer boxes?\n\n'
+              '1/2 (5 x 40 confirmats at the corners); 5/8 or more uses the 7 x 50 ones. Shelves are carcass ply.')
 THIN_PROMPT = ('Thickness for the drawer bottoms?\n\n'
                '1/4 plywood or hardboard (6 mm, or the measured thickness). The back panel is set separately '
                '(1/8 hardboard in a groove, no fasteners).')
@@ -595,7 +597,7 @@ def run(_context: str):
     P('BaseKickHeight', '0 in' if FLOOR else '4 in', comment='Kick height, or with legs: floor to the underside of the bottom')
     P('BaseKickDepth', '4 in')
     P('BasePlyThick', f'{ply_inches(PLY):.4f} in', comment='Carcass, doors, drawer fronts')
-    P('BoxPlyThick', f'{ply_inches(BOX_PLY):.4f} in', comment='Drawer boxes and shelves')
+    P('BoxPlyThick', f'{ply_inches(BOX_PLY):.4f} in', comment='Drawer boxes')
     if TOP:
         P('BaseHeight', 'CabinetHeight - BasePlyThick', comment='Floor to underside of top (box height)')
     else:
@@ -650,6 +652,12 @@ def run(_context: str):
     P('ConfirmatHeadDia', '10 mm', comment='Countersink diameter at the face')
     P('ConfirmatEdgeInset', '2 in', comment='End of a joint to the first screw')
     P('ConfirmatMaxSpacing', '8 in', comment='Most space between screws')
+    small_box = ply_inches(BOX_PLY) < 0.6
+    P('ConfirmatBoxLength', '40 mm' if small_box else 'ConfirmatLength',
+      comment='Drawer box corners: 5 x 40 confirmats in boxes under 5/8"')
+    P('ConfirmatBoxShankHole', '5 mm' if small_box else 'ConfirmatShankHole')
+    P('ConfirmatBoxPilot', '3.5 mm' if small_box else 'ConfirmatPilot')
+    P('ConfirmatBoxHeadDia', '8 mm' if small_box else 'ConfirmatHeadDia')
     P('HingeCupDia', '35 mm', comment='Blum-style cup hinge')
     P('HingeCupDepth', '12.5 mm')
     P('HingeCupInset', '22.5 mm', comment='Door hinge edge to cup centre')
@@ -832,6 +840,7 @@ def run(_context: str):
             'BaseKickHeight + BasePlyThick + BaseRearUpperMountRailWidth',
             'BaseHeight - BaseRearUpperMountRailWidth')]))
     screws = 0
+    box_screws = 0
     for nm, edge, centres in side_joints:
         ft = 'BasePlyThick - DadoDepth' if nm == 'Bottom' else 'BasePlyThick'
         screws += b.confirmat((left, left_b), edge, 'YZ', f'L {nm}', centres, '0 in', 1, ft)
@@ -909,8 +918,8 @@ def run(_context: str):
             ft = f'{t} - {rd}'
             for nm, ec, yc in (('front', (fc, fb), f'{by0} + {t} / 2'), ('back', (kc, kb), f'{by0} + {bd} - {t} / 2')):
                 cs = [(yc, z) for z in zs]
-                screws += b.confirmat((lc, lb), ec, 'YZ', f'{tag} L {nm}', cs, bx0, 1, ft)
-                screws += b.confirmat((rc, rb), ec, 'YZ', f'{tag} R {nm}', cs, f'{bx0} + {bw}', -1, ft)
+                box_screws += b.confirmat((lc, lb), ec, 'YZ', f'{tag} L {nm}', cs, bx0, 1, ft, size='Box')
+                box_screws += b.confirmat((rc, rb), ec, 'YZ', f'{tag} R {nm}', cs, f'{bx0} + {bw}', -1, ft, size='Box')
             # grooves for the bottom
             b.cut(lc, lb, 'Bottom groove', f'{bx0} + {t} - {gd}', gd, f'{by0} - 1 in', f'{bd} + 2 in', gz, gh)
             b.cut(rc, rb, 'Bottom groove', f'{bx0} + {bw} - {t}', gd, f'{by0} - 1 in', f'{bd} + 2 in', gz, gh)
@@ -1005,7 +1014,7 @@ def run(_context: str):
                 b.bore(pc, pb, 'YZ', f'Shelf pins S{i} {side}', pins, 'ShelfPinDia', w0, dw)
             rest_z = f'{zs[rows // 2]} + ShelfPinDia / 2'          # shelf sits on the middle row of pins
             b.part(sc, f'S{i} Shelf', 'BasePlyThick + ShelfClear', 'BaseWidth - 2 * ( BasePlyThick + ShelfClear )',
-                   'ShelfFrontSetback', 'BackFront - ShelfRearClear - ShelfFrontSetback', rest_z, 'BoxPlyThick')
+                   'ShelfFrontSetback', 'BackFront - ShelfRearClear - ShelfFrontSetback', rest_z, 'BasePlyThick')
             shelf = f', shelf on {rows} rows of pin holes'
             n_shelves += 1
         swing = f', hinged on the {leaves[0][3]}' if len(leaves) == 1 else ', pair of doors'
@@ -1016,7 +1025,7 @@ def run(_context: str):
     app.activeViewport.fit()
     msg = (f'Built {n} section{"s" if n > 1 else ""}. Drawer zone {b.ev("DrawerZoneHeight") / inch:.3f}"\n'
            + '\n'.join(summary)
-           + f'\n{screws} confirmat screw holes'
+           + f'\n{screws + box_screws} confirmat screw holes'
            + ('' if back_ok or not BACK else ' (thin back: slides into grooves in the sides and bottom, no fasteners)')
            + f'\nTop: {"yes" if TOP else "no"}.  Back: {"yes" if BACK else "no"}.'
            + ('\nMelamine carcass and fronts: band the exposed edges, seal the bottom edges of the sides '
@@ -1025,8 +1034,8 @@ def run(_context: str):
            + ('\n' + legs_note(WIDTH, DEPTH) if LEGS else '')
            + ('\nOn the floor: no kick plate and no legs; the bottom panel sits on the floor. Shim under the '
               'sides to level it, and seal the bottom edges.' if FLOOR and not LEGS else '')
-           + f'\nThicknesses: carcass {PLY} {MATERIAL} ({ply_inches(PLY):.3f}"), drawer boxes and shelves {BOX_PLY} '
-           f'({ply_inches(BOX_PLY):.3f}"), back {BACK_PLY} ({ply_inches(BACK_PLY):.3f}"), '
+           + f'\nThicknesses: carcass {PLY} {MATERIAL} ({ply_inches(PLY):.3f}"), drawer boxes {BOX_PLY} '
+           f'({ply_inches(BOX_PLY):.3f}"), shelves {PLY}, back {BACK_PLY} ({ply_inches(BACK_PLY):.3f}"), '
            f'drawer bottoms {BOTTOM_PLY or THIN_PLY} ({ply_inches(BOTTOM_PLY or THIN_PLY):.3f}").')
 
     # ---------- hardware list ----------
@@ -1034,8 +1043,10 @@ def run(_context: str):
     studs = max(1, int(WIDTH // 16) + 1)
     top_rail_screws = 2 * max(2, math.ceil(WIDTH / 8))
     rows = [
-        (screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery' + (' and drawer box corners (2 per corner, '
-                 'through the sides)' if n_drawers else ''), 'confirmat'),
+        (screws + (0 if small_box else box_screws), 'Confirmat screws, 7 x 50 mm', 'carcass joinery'
+         + (' and drawer box corners' if n_drawers and not small_box else ''), 'confirmat'),
+        (box_screws if small_box else 0, 'Confirmat screws, 5 x 40 mm', 'drawer box corners, through the sides '
+         '(the 1/2" box is too thin for 7 mm ones)', 'confirmat_small'),
         (n_drawers, f'{SLIDE_SPECS[SLIDES]["name"]}, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
          'one pair per drawer', SLIDE_SPECS[SLIDES]['key']),
         (n_drawers * 12, 'Euro screws, 6.3 x 13 mm', 'drawer slides: 6 into the carcass and 6 into the box per drawer '

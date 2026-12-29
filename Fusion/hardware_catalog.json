@@ -8,6 +8,15 @@
         "price": 38.69,
         "price_note": "Amazon.ca 2026-12-28: $38.69 for 100"
     },
+    "confirmat_small": {
+        "item": "Confirmat screw, 5 x 40 mm, countersunk, hex socket",
+        "code": "uxcell 5x40mm, Amazon.ca",
+        "supplier": "Amazon.ca",
+        "pack": 100,
+        "price": 22.09,
+        "check": "For the 1/2\" drawer boxes: 5 mm clearance and 3.5 mm pilot (a 5 mm confirmat step drill does both).",
+        "price_note": "Amazon.ca 2026-12-28: $22.09 for 100"
+    },
     "slide_pair": {
         "item": "Drawer slides, side mount, 3-fold ball bearing, full extension, soft close, 20\", 100 lb (pair)",
         "code": "FCOUMY 20\" soft-close slides, black, 6 pairs per pack (Amazon.ca, about $69.99 = $11.67 a pair)",

@@ -187,7 +187,7 @@ class Corner:
         P = b.param
         base = c['kind'] == 'base'
         self.T = T = self.m.ply_inches(c['ply'])
-        self.TB = TB = self.m.ply_inches(c['box_ply'])
+        self.TB = TB = T                    # shelves: carcass ply (stiffer than the drawer-box stock)
         self.W1, self.W2, self.D = W1, W2, D = c['w1'], c['w2'], c['depth']
         g = 0.125
         P('BasePlyThick', s(T), comment='Carcass, backs, doors')

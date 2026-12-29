@@ -57,7 +57,7 @@ BACK = True            # base only
 LEGS = False           # base only: adjustable legs instead of the kick
 MATERIAL = 'plywood'   # carcass and fronts: 'plywood' or 'melamine'
 PLY = '3/4'            # carcass and doors: 3/4, 5/8, or measured
-BOX_PLY = '5/8'        # drawer boxes and shelves
+BOX_PLY = '1/2'        # drawer boxes
 THIN_PLY = '1/4'       # back panel
 BACK_PLY = '1/8'      # back panel: 1/8 hardboard in a groove (1/2 or more: confirmats)
 

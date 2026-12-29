@@ -41,7 +41,7 @@ FLOOR = False          # True: no kick and no legs, the bottom sits on the floor
 TOP_OVERHANG = 1.0     # inches the top sticks out past the box
 MATERIAL = 'plywood'   # carcass and fronts: 'plywood' or 'melamine'
 PLY = '3/4'            # carcass and doors: 3/4, 5/8, or measured
-BOX_PLY = '5/8'        # drawer boxes and shelves
+BOX_PLY = '1/2'        # drawer boxes
 THIN_PLY = '1/4'       # back panel
 BACK_PLY = '1/8'      # back panel: 1/8 hardboard in a groove (1/2 or more: confirmats)
 
