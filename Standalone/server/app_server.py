@@ -51,6 +51,17 @@ sys.path.insert(0, HERE)
 import cabinet_app as A    # noqa: E402
 import inventory as INV    # noqa: E402
 
+PRICES = os.path.join(DATA, 'prices.json')   # stock-inventory prices for the cost estimate
+os.environ['CABINET_PRICES'] = PRICES
+_prices_at = [0.0]
+
+
+def _refresh_prices(force=False):
+    """Pull the prices and scrap allowance from the stock inventory, at most once a minute."""
+    if force or time.time() - _prices_at[0] > 60:
+        _prices_at[0] = time.time()
+        INV.write_prices(PRICES)
+
 LOCK = threading.Lock()               # the Fusion stand-in is one shared application
 F = A.front()
 BATCH_FILE = os.path.join(DATA, 'batch.json')
@@ -224,6 +235,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, _export_list())
             if p == '/api/sheetgoods':
                 return self._send(200, INV.state())
+            if p == '/api/stock':
+                return self._send(200, INV.hw_state())
             if p == '/api/bits':
                 return self._send(200, INV.bits())
             if p == '/api/storage':
@@ -282,6 +295,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == '/api/check':
                 return self._send(200, {'problems': A.problems(d)})
             if p == '/api/build':
+                _refresh_prices()
                 bad = A.problems(d)
                 if bad:
                     return self._send(400, {'error': '\n'.join(bad)})
@@ -330,6 +344,14 @@ class Handler(BaseHTTPRequestHandler):
                                                       os.path.join(DATA, 'bithours_done.json')))
             if p == '/api/sheetgoods':
                 return self._send(200, INV.change(d.pop('action'), d, EXPORTS))
+            if p == '/api/stock':
+                r = INV.hw_change(d)
+                _refresh_prices(force=True)
+                return self._send(200, r)
+            if p == '/api/stockcheck':
+                return self._send(200, INV.check(EXPORTS, d['folder']))
+            if p == '/api/built':
+                return self._send(200, INV.built(EXPORTS, d['folder'], d.get('sheets')))
             if p == '/api/send':
                 dest, sent = send_to_router(d['folder'], d.get('files') or [])
                 return self._send(200, {'dest': dest, 'sent': sent})
@@ -340,6 +362,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     threading.Thread(target=_load_batch, daemon=True).start()
+    threading.Thread(target=_refresh_prices, kwargs=dict(force=True), daemon=True).start()
     srv = ThreadingHTTPServer(('0.0.0.0', PORT), Handler)
     print(f'Cabinet Builder on port {PORT}, exports in {EXPORTS}, router {FLUIDNC or "off"}', flush=True)
     srv.serve_forever()

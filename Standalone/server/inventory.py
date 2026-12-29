@@ -506,3 +506,285 @@ def add_hours(job, bits, done_path):
     done.add(job)
     json.dump(sorted(done)[-500:], open(done_path, 'w'))
     return dict(ok=True, added=parts, skipped=skipped)
+
+
+# ---------------------------------------------------------------- hardware and full-sheet stock
+HW_PATH = 'docs/hardware-inventory.md'
+COST_HEAD, SHEET_HEAD, HW_HEAD, MOVE_HEAD = '## Costing', '## Full sheets', '## Hardware', '## Movements'
+COST_COLS = ['Setting', 'Value', 'Notes']
+SHEET_COLS = ['Material', 'Thickness', 'Size', 'On hand', 'Reorder at', 'Price', 'Supplier', 'Updated', 'Notes']
+HW_COLS = ['Key', 'Item', 'On hand', 'Unit', 'Reorder at', 'Pack', 'Pack price', 'Supplier', 'Updated', 'Notes']
+MOVE_COLS = ['Date', 'Job', 'Item', 'Change', 'Notes']
+NOMINAL = {'3/4': 19.05, '5/8': 15.875, '1/2': 12.7, '1/4': 6.35, '1/8': 3.175}
+SHEET_MM2 = 1219.0 * 2440.0
+SHARE = {'glue': 0.1}     # the parts list says 1 bottle a cabinet; a cabinet uses about a tenth of one
+
+
+def _num(v, default=0.0):
+    try:
+        return float(str(v).replace('$', '').replace(',', '').replace('%', '').strip())
+    except ValueError:
+        return default
+
+
+def _fmt(v):
+    v = float(v)
+    return str(int(v)) if v == int(v) else f'{v:g}'
+
+
+def _table(lines, head, cols):
+    a, b = _table_span(lines, head)
+    return [dict(zip(cols, _cells(l) + [''] * len(cols))) for l in lines[a:b]]
+
+
+def _put(lines, head, cols, rows):
+    a, b = _table_span(lines, head)
+    lines[a:b] = ['| ' + ' | '.join(_clean(r.get(c, '')) for c in cols) + ' |' for r in rows]
+
+
+def hw_parse(text):
+    lines = text.split('\n')
+    return dict(costing=_table(lines, COST_HEAD, COST_COLS), sheets=_table(lines, SHEET_HEAD, SHEET_COLS),
+                hardware=_table(lines, HW_HEAD, HW_COLS), moves=_table(lines, MOVE_HEAD, MOVE_COLS))
+
+
+def hw_render(text, t):
+    lines = text.split('\n')
+    _put(lines, COST_HEAD, COST_COLS, t['costing'])
+    _put(lines, SHEET_HEAD, SHEET_COLS, t['sheets'])
+    _put(lines, HW_HEAD, HW_COLS, t['hardware'])
+    _put(lines, MOVE_HEAD, MOVE_COLS, t['moves'])
+    return '\n'.join(lines)
+
+
+def _setting(t, name, default):
+    r = next((r for r in t['costing'] if r['Setting'].lower() == name.lower()), None)
+    return _num(r['Value'], default * 100) / 100 if r else default
+
+
+def sheet_key(r):
+    return f'{r["Material"].strip().lower()} {r["Thickness"].strip()}'
+
+
+def prices(t):
+    """The prices the cost estimate uses: {sheets, hw, scrap, hst}."""
+    return dict(sheets={sheet_key(r): _num(r['Price']) for r in t['sheets'] if _num(r['Price'])},
+                hw={r['Key']: dict(pack=int(_num(r['Pack'], 1)) or 1, price=_num(r['Pack price']))
+                    for r in t['hardware'] if r['Key']},
+                scrap=_setting(t, 'Scrap allowance', 0.20), hst=_setting(t, 'HST', 0.13))
+
+
+def write_prices(path):
+    """Refresh the price file the builder's cost estimate reads (CABINET_PRICES). Quiet on failure."""
+    try:
+        text, _ = fetch(HW_PATH)
+        p = prices(hw_parse(text))
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(p, f)
+        return p
+    except Exception:
+        return None
+
+
+def _to_buy(t):
+    out = []
+    for kind, rows in (('sheet', t['sheets']), ('hardware', t['hardware'])):
+        for r in rows:
+            on, at = _num(r['On hand']), _num(r['Reorder at'])
+            if at > 0 and on <= at:
+                name = f'{r["Material"]} {r["Thickness"]}" sheet' if kind == 'sheet' else r['Item']
+                out.append(dict(kind=kind, item=name, on_hand=on, reorder_at=at))
+    return out
+
+
+def hw_state():
+    text, sha = fetch(HW_PATH)
+    t = hw_parse(text)
+    for r in t['hardware']:
+        pack = _num(r['Pack'], 1) or 1
+        r['each'] = round(_num(r['Pack price']) / pack, 4)
+    return dict(t, scrap=_setting(t, 'Scrap allowance', 0.20), hst=_setting(t, 'HST', 0.13), to_buy=_to_buy(t),
+                writable=bool(token()), url=f'https://github.com/{REPO}/blob/{BRANCH}/{HW_PATH}')
+
+
+def _find(t, d):
+    if d.get('kind') == 'sheet':
+        r = next((r for r in t['sheets'] if sheet_key(r) == d['key'].lower()), None)
+    else:
+        r = next((r for r in t['hardware'] if r['Key'] == d['key']), None)
+    if r is None:
+        raise KeyError(f'{d["key"]} is not on the list (it may have just been changed elsewhere).')
+    return r
+
+
+def hw_change(d):
+    """action: set (fields), receive (qty, pack_price), count (on_hand), add, delete, setting (name, value)."""
+    text, sha = fetch(HW_PATH, fresh=True)
+    t = hw_parse(text)
+    today = datetime.date.today().isoformat()
+    a = d.get('action')
+    if a == 'setting':
+        r = next((r for r in t['costing'] if r['Setting'].lower() == d['name'].lower()), None)
+        if r is None:
+            raise KeyError(f'no setting {d["name"]}')
+        v = _num(d['value'], -1)
+        if not 0 <= v <= 100:
+            raise KeyError('Give a percentage from 0 to 100.')
+        r['Value'] = f'{_fmt(v)} %'
+        msg = f'Costing: {r["Setting"]} {r["Value"]}'
+    elif a == 'add':
+        if d.get('kind') == 'sheet':
+            if any(sheet_key(r) == f'{d["material"].lower()} {d["thickness"]}' for r in t['sheets']):
+                raise KeyError('That sheet is already on the list.')
+            t['sheets'].append({'Material': d['material'], 'Thickness': d['thickness'], 'Size': d.get('size') or '4 x 8',
+                                'On hand': '0', 'Reorder at': '0', 'Price': f'{_num(d.get("price")):.2f}',
+                                'Supplier': d.get('supplier', ''), 'Updated': today, 'Notes': d.get('notes', '')})
+            msg = f'Stock: add {d["material"]} {d["thickness"]} sheets'
+        else:
+            key = re.sub(r'[^a-z0-9_]+', '_', (d.get('key') or d['item']).lower()).strip('_')[:30]
+            if any(r['Key'] == key for r in t['hardware']):
+                raise KeyError(f'{key} is already on the list.')
+            t['hardware'].append({'Key': key, 'Item': d['item'], 'On hand': '0', 'Unit': d.get('unit', 'each'),
+                                  'Reorder at': '0', 'Pack': _fmt(_num(d.get('pack'), 1) or 1),
+                                  'Pack price': f'{_num(d.get("pack_price")):.2f}', 'Supplier': d.get('supplier', ''),
+                                  'Updated': today, 'Notes': d.get('notes', '')})
+            msg = f'Stock: add {d["item"]}'
+    else:
+        r = _find(t, d)
+        name = f'{r["Material"]} {r["Thickness"]} sheet' if d.get('kind') == 'sheet' else r['Item']
+        if a == 'set':
+            price_col = 'Price' if d.get('kind') == 'sheet' else 'Pack price'
+            for k in ('Reorder at', 'Pack', 'Unit', 'Supplier', 'Notes', 'Item', 'Size'):
+                if k in d and k in r:
+                    r[k] = _fmt(_num(d[k])) if k in ('Reorder at', 'Pack') else str(d[k])
+            if price_col in d:
+                r[price_col] = f'{_num(d[price_col]):.2f}'
+                r['Updated'] = today
+            msg = f'Stock: edit {name}'
+        elif a in ('receive', 'count'):
+            old = _num(r['On hand'])
+            new = old + _num(d['qty']) if a == 'receive' else _num(d['qty'])
+            r['On hand'] = _fmt(new)
+            if a == 'receive' and d.get('price'):
+                col = 'Price' if d.get('kind') == 'sheet' else 'Pack price'
+                r[col] = f'{_num(d["price"]):.2f}'
+                r['Updated'] = today
+            t['moves'].append({'Date': today, 'Job': '', 'Item': name, 'Change': f'{new - old:+g}',
+                               'Notes': 'received' + (f' at ${_num(d["price"]):.2f}' if d.get('price') else '')
+                               if a == 'receive' else f'counted: {_fmt(new)}'})
+            msg = f'Stock: {name} {"received " + _fmt(_num(d["qty"])) if a == "receive" else "counted " + _fmt(new)}'
+        elif a == 'delete':
+            (t['sheets'] if d.get('kind') == 'sheet' else t['hardware']).remove(r)
+            msg = f'Stock: remove {name}'
+        else:
+            raise KeyError(f'unknown action {a}')
+    save(HW_PATH, hw_render(text, t), sha, msg + ' (Cabinet Builder web app)')
+    return hw_state()
+
+
+# ---------------------------------------------------------------- what an export needs
+def _nominal(mm):
+    return min(NOMINAL, key=lambda k: abs(NOMINAL[k] - float(mm)))
+
+
+def _export_needs(folder):
+    """(hardware {key: [item, qty]}, sheets {'material nom': count}, scrap facts) from an export folder."""
+    hw = {}
+    for fn in sorted(os.listdir(folder)):
+        if not fn.endswith('.csv') or fn.endswith(' - cost.csv') or fn in ('cutlist.csv', 'offcuts.csv'):
+            continue
+        rows = list(csv.reader(open(os.path.join(folder, fn), newline='', encoding='utf-8')))
+        if len(rows) < 2 or 'Catalog key' not in rows[1]:
+            continue
+        ki = rows[1].index('Catalog key')
+        for r in rows[2:]:
+            if not r or not r[0].strip() or ki >= len(r) or not r[ki]:
+                continue
+            q = _num(r[0], 0) * SHARE.get(r[ki], 1)
+            if q:
+                hw.setdefault(r[ki], [r[1], 0])[1] += q
+    sheets, parts_mm2, off_mm2, n_sheets = {}, 0.0, 0.0, 0
+    summ = os.path.join(folder, 'summary.txt')
+    if os.path.isfile(summ):
+        for m in re.finditer(r'^([\d.]+) mm (\w+): \d+ parts on (\d+) sheet', open(summ).read(), re.M):
+            nom = _nominal(m.group(1))
+            k = 'hardboard 1/8' if nom == '1/8' else f'{m.group(2).lower()} {nom}'
+            sheets[k] = sheets.get(k, 0) + int(m.group(3))
+            n_sheets += int(m.group(3))
+    cl = os.path.join(folder, 'cutlist.csv')
+    if os.path.isfile(cl):
+        for r in csv.DictReader(open(cl, newline='')):
+            parts_mm2 += _num(r['Width mm']) * _num(r['Length mm'])
+    oc = os.path.join(folder, 'offcuts.csv')
+    if os.path.isfile(oc):
+        for r in csv.DictReader(open(oc, newline='')):
+            off_mm2 += _num(r['Width mm']) * _num(r['Length mm'])
+    total = n_sheets * SHEET_MM2
+    scrap = dict(sheets=n_sheets, parts=round(parts_mm2 / total, 3) if total else 0,
+                 offcuts=round(off_mm2 / total, 3) if total else 0,
+                 scrap=round(1 - (parts_mm2 + off_mm2) / total, 3) if total else 0)
+    return hw, sheets, scrap
+
+
+def _folder(exports_dir, name):
+    folder = os.path.normpath(os.path.join(exports_dir, name))
+    if os.path.dirname(folder) != os.path.normpath(exports_dir) or not os.path.isdir(folder):
+        raise KeyError('no such export')
+    return folder
+
+
+def check(exports_dir, name):
+    """Stock check for an export: what it needs, what is on hand, what is short, and what it costs."""
+    hw, sheets, scrap = _export_needs(_folder(exports_dir, name))
+    text, _ = fetch(HW_PATH)
+    t = hw_parse(text)
+    built = any(m['Job'] == name and m['Notes'].startswith('built') for m in t['moves'])
+    rows = []
+    for k, n in sorted(sheets.items()):
+        r = next((r for r in t['sheets'] if sheet_key(r) == k), None)
+        on = _num(r['On hand']) if r else 0
+        price = _num(r['Price']) if r else 0
+        rows.append(dict(kind='sheet', key=k, item=(f'{r["Material"]} {r["Thickness"]}" sheet' if r else f'{k} sheet'),
+                         need=n, on_hand=on, short=max(0, n - on), each=price, cost=round(n * price, 2),
+                         listed=r is not None))
+    for k, (item, n) in sorted(hw.items(), key=lambda kv: kv[1][0]):
+        r = next((r for r in t['hardware'] if r['Key'] == k), None)
+        on = _num(r['On hand']) if r else 0
+        each = _num(r['Pack price']) / (_num(r['Pack'], 1) or 1) if r else 0
+        n = round(n, 2)
+        rows.append(dict(kind='hardware', key=k, item=r['Item'] if r else item, unit=r['Unit'] if r else '',
+                         need=n, on_hand=on, short=max(0, n - on), each=round(each, 4), cost=round(n * each, 2),
+                         listed=r is not None))
+    sheet_cost = sum(x['cost'] for x in rows if x['kind'] == 'sheet')
+    offcut_value = sheet_cost * scrap['offcuts']          # sheet money that stays on the shelf as offcuts
+    return dict(folder=name, rows=rows, built=built, scrap=scrap, allowance=_setting(t, 'Scrap allowance', 0.20),
+                sheet_cost=round(sheet_cost, 2), offcut_value=round(offcut_value, 2), hw_cost=round(sum(x['cost'] for x in rows if x['kind'] == 'hardware'), 2),
+                short=[x for x in rows if x['short'] and x['listed']], unlisted=[x['item'] for x in rows if not x['listed']])
+
+
+def built(exports_dir, name, sheets_used=None):
+    """Take an export's hardware and full sheets off the stock and log it. sheets_used: {key: count} if the
+    job used offcuts and fewer full sheets than the layout."""
+    c = check(exports_dir, name)
+    if c['built']:
+        raise KeyError('That export is already marked as built.')
+    text, sha = fetch(HW_PATH, fresh=True)
+    t = hw_parse(text)
+    today = datetime.date.today().isoformat()
+    took = []
+    for x in c['rows']:
+        if not x['listed']:
+            continue
+        n = x['need'] if x['kind'] == 'hardware' else _num((sheets_used or {}).get(x['key'], x['need']))
+        if not n:
+            continue
+        r = next(r for r in (t['sheets'] if x['kind'] == 'sheet' else t['hardware'])
+                 if (sheet_key(r) if x['kind'] == 'sheet' else r['Key']) == x['key'])
+        r['On hand'] = _fmt(_num(r['On hand']) - n)
+        t['moves'].append({'Date': today, 'Job': name, 'Item': x['item'], 'Change': f'-{_fmt(n)}',
+                           'Notes': 'built' + (' (now below zero: count it)' if _num(r['On hand']) < 0 else '')})
+        took.append(x['item'])
+    if not took:
+        raise KeyError('Nothing on the list to take off.')
+    save(HW_PATH, hw_render(text, t), sha, f'Stock: built {name} (Cabinet Builder web app)')
+    return check(exports_dir, name)

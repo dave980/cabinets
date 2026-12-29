@@ -60,7 +60,7 @@ a{color:var(--acc)}
 </head>
 <body>
 <header><h1>Cabinet Builder</h1>
-<nav><button data-s="build" class="on">Build</button><button data-s="view">3D</button><button data-s="sum">Summary</button><button data-s="batch">Batch</button><button data-s="files">Files</button><button data-s="stock">Sheet goods</button><button data-s="bits">Bits</button></nav></header>
+<nav><button data-s="build" class="on">Build</button><button data-s="view">3D</button><button data-s="sum">Summary</button><button data-s="batch">Batch</button><button data-s="files">Files</button><button data-s="stock">Sheet goods</button><button data-s="inv">Stock</button><button data-s="bits">Bits</button></nav></header>
 <main>
 <section id="build" class="on">
   <div class="card"><h2>Cabinet</h2>
@@ -124,6 +124,19 @@ a{color:var(--acc)}
   <div id="sglist"></div>
 </section>
 
+<section id="inv">
+  <div class="card"><h2>Stock and prices</h2>
+    <div class="mute" id="ivnote">Full sheets and hardware on the shelf, and what they cost. Every cabinet you build is priced from here.</div></div>
+  <div id="ivbuy"></div>
+  <div class="card"><h2>Costing</h2>
+    <label class="f"><span>Scrap allowance<small>% added to the sheet area each cabinet uses. Each export's stock check shows its real scrap.</small></span><input type="text" id="iv_scrap" inputmode="decimal" style="width:30%"></label>
+    <label class="f"><span>HST</span><input type="text" id="iv_hst" inputmode="decimal" style="width:30%"></label>
+    <div class="row" style="margin-top:8px"><button class="btn sec" id="ivsave">Save</button></div></div>
+  <div class="card"><h2>Full sheets</h2><div id="ivsheets"></div><div class="row" style="margin-top:8px"><button class="btn sec" id="ivaddsheet">Add a sheet type</button></div></div>
+  <div class="card"><h2>Hardware</h2><div id="ivhw"></div><div class="row" style="margin-top:8px"><button class="btn sec" id="ivaddhw">Add an item</button></div></div>
+  <div class="card"><h2>Recent changes</h2><div id="ivmoves" class="mute"></div></div>
+</section>
+
 <section id="bits">
   <div class="card"><h2>Where the bits are</h2>
     <input type="text" id="stfind" placeholder="Find a bit, e.g. W04019 or V" style="width:100%;margin-bottom:8px">
@@ -170,7 +183,7 @@ let S, cur=null, inputs={};
 const api=async(p,body,method)=>{const r=await fetch(p,body!==undefined?{method:method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{method:method||'GET'});const j=await r.json().catch(()=>({error:'Server error '+r.status}));if(!r.ok||j.error)throw new Error(j.error||r.status);return j};
 const toast=(t,ms=3500)=>{const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(m._t);m._t=setTimeout(()=>m.style.display='none',ms)};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.s));
-function show(s){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s==s));document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id==s));if(s=='view')draw();if(s=='batch')loadBatch();if(s=='files')loadFiles();if(s=='stock')loadStock();if(s=='bits')loadBits();scrollTo(0,0)}
+function show(s){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s==s));document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id==s));if(s=='view')draw();if(s=='batch')loadBatch();if(s=='files')loadFiles();if(s=='stock')loadStock();if(s=='inv')loadInv();if(s=='bits')loadBits();scrollTo(0,0)}
 function parseLen(t){t=String(t).trim().replace(/["”]|in$/g,'').trim();let m=t.match(/^(\d+(?:\.\d+)?)?\s*(?:(\d+)\/(\d+))?$/);if(!t||!m||(!m[1]&&!m[2]))return NaN;return (m[1]?+m[1]:0)+(m[2]?m[2]/m[3]:0)}
 function fmt(v){if(typeof v!='number')return v;const w=Math.floor(v+1e-9),f=v-w;for(const d of[2,4,8,16]){const n=Math.round(f*d);if(Math.abs(f*d-n)<1e-6&&n){const g=(a,b)=>b?g(b,a%b):a,k=g(n,d);return (w?w+' ':'')+(n/k)+'/'+(d/k)}}return String(+v.toFixed(3))}
 function values(){const v={type:$('#type').value};for(const f of S.fields){const i=inputs[f.id];if(!i||i._hidden)continue;if(f.kind=='bool')v[f.id]=i.checked;else if(f.kind=='len')v[f.id]=parseLen(i.value);else v[f.id]=i.value}return v}
@@ -243,8 +256,50 @@ async function loadFiles(){const L=$('#flist');L.innerHTML='<div class="mute">Lo
     for(const f of x.files.filter(f=>/assembly\.pdf$/.test(f)))row.append(el('a',{className:'btn sec',href:'/exports/'+q+'/'+encodeURIComponent(f),target:'_blank',textContent:x.files.filter(f=>/assembly\.pdf$/.test(f)).length>1?'Assembly: '+f.replace(/ - assembly\.pdf$/,'').replace(/^.* - /,''):'Assembly PDF'}));
     if(x.nc.length&&S.fluidnc){const b=el('button',{className:'btn',textContent:'Send '+x.nc.length+' to router'});b.onclick=async()=>{if(!confirm('Copy '+x.nc.length+' G-code files to the router SD card (folder /cabinets)?'))return;b.disabled=true;b.textContent='Sending...';try{const r=await api('/api/send',{folder:x.folder,files:x.nc});toast('Sent '+r.sent.length+' files to '+r.dest);b.textContent='Sent'}catch(e){toast(e.message,8000);b.textContent='Send again';b.disabled=false}};row.append(b)}
     if(x.offcuts){const ob=el('button',{className:'btn sec',textContent:'Add offcuts to sheet goods'});ob.onclick=async()=>{ob.disabled=true;try{const r=await api('/api/sheetgoods',{action:'from_export',folder:x.folder});toast('Added as planned. See the Sheet goods tab.');ob.textContent='Added'}catch(e){toast(e.message,8000);ob.disabled=false}};row.append(ob)}
+    const sc=el('button',{className:'btn sec',textContent:'Stock check'});const out=el('div');sc.onclick=()=>stockCheck(x.folder,out,sc);row.append(sc);
     const del=el('button',{className:'btn sec',textContent:'Delete',style:'color:var(--bad)'});del.onclick=async()=>{if(!confirm('Delete the export folder "'+x.folder+'" and its '+x.files.length+' files from the server? This cannot be undone.'))return;del.disabled=true;try{await api('/api/exports/'+q,undefined,'DELETE');toast('Deleted '+x.folder);loadFiles()}catch(e){toast(e.message,8000);del.disabled=false}};row.append(del);
-    c.append(row);const d=el('details',{},el('summary',{textContent:x.files.length+' files'}));for(const f of x.files)d.append(el('div',{},el('a',{href:'/exports/'+q+'/'+encodeURIComponent(f),target:'_blank',textContent:f})));c.append(d);L.append(c)}}
+    c.append(row,out);const d=el('details',{},el('summary',{textContent:x.files.length+' files'}));for(const f of x.files)d.append(el('div',{},el('a',{href:'/exports/'+q+'/'+encodeURIComponent(f),target:'_blank',textContent:f})));c.append(d);L.append(c)}}
+// ------------------------------------------------ stock (hardware and full sheets)
+let IV=null;const money=v=>'$'+(+v).toFixed(2);const pct=v=>Math.round(v*1000)/10+'%';
+async function ivDo(body,okmsg){try{IV=await api('/api/stock',body);toast(okmsg);drawInv()}catch(e){toast(e.message,9000)}}
+async function loadInv(){$('#ivsheets').innerHTML='<div class="mute">Loading from GitHub...</div>';try{IV=await api('/api/stock');drawInv()}catch(e){$('#ivsheets').innerHTML='';toast('Could not read the stock list: '+e.message,9000)}}
+function ivRow(kind,r){const isS=kind=='sheet',key=isS?(r.Material.toLowerCase()+' '+r.Thickness):r.Key,name=isS?r.Material+' '+r.Thickness+'" ('+r.Size+')':r.Item;
+  const on=+r['On hand']||0,at=+r['Reorder at']||0,low=at>0&&on<=at;
+  const price=isS?money(r.Price)+' a sheet':money(r['Pack price'])+(+r.Pack>1?' for '+r.Pack+' ('+money(r.each)+' each)':' each');
+  const c=el('div',{className:'item',style:'flex-wrap:wrap'});
+  c.append(el('div',{className:'t'},el('div',{},el('b',{textContent:name})),el('div',{className:'mute',textContent:price+(r.Supplier?'  ·  '+r.Supplier:'')+(r.Updated?'  ·  '+r.Updated:'')})),
+    el('div',{style:'text-align:right'},el('div',{className:low?'bad':'',style:'font-size:20px;font-weight:700',textContent:on+' '+(isS?'sheets':r.Unit||'')}),el('div',{className:'mute',textContent:at?'reorder at '+at:''})));
+  if(IV.writable){const b=el('div',{className:'row',style:'width:100%;margin-top:6px'});
+    b.append(el('button',{className:'btn',style:'padding:7px 12px;font-size:14px',textContent:'Received',on:{click:()=>{const q=prompt('How many '+(isS?'sheets':(r.Unit||'items'))+' of '+name+' came in?'+(isS?'':'\n(single items, not packs: a pack is '+r.Pack+')'));if(!q||isNaN(+q))return;const pr=prompt((isS?'Price per sheet':'Price per pack of '+r.Pack)+' this time (leave blank to keep '+(isS?money(r.Price):money(r['Pack price']))+')','');ivDo({action:'receive',kind,key,qty:+q,price:pr&&!isNaN(+pr)?+pr:undefined},name+': +'+q)}}}));
+    b.append(el('button',{className:'btn sec',style:'padding:7px 12px;font-size:14px',textContent:'Count',on:{click:()=>{const q=prompt('How many '+(isS?'sheets':(r.Unit||'items'))+' of '+name+' are on the shelf now?',on);if(q!==null&&!isNaN(+q))ivDo({action:'count',kind,key,qty:+q},name+': '+q+' on hand')}}}));
+    b.append(el('button',{className:'btn sec',style:'padding:7px 12px;font-size:14px',textContent:'Price',on:{click:()=>{const pc=isS?'Price':'Pack price';const v=prompt((isS?'Price per sheet':'Price for a pack of '+r.Pack)+', CAD before tax',r[pc]);if(v===null||isNaN(+v))return;const d={action:'set',kind,key};d[pc]=+v;if(!isS){const pk=prompt('Items in a pack',r.Pack);if(pk&&!isNaN(+pk))d.Pack=+pk}const sup=prompt('Supplier (store)',r.Supplier||'Home Depot');if(sup!==null)d.Supplier=sup;ivDo(d,name+' price saved')}}}));
+    b.append(el('button',{className:'btn sec',style:'padding:7px 12px;font-size:14px',textContent:'Reorder at',on:{click:()=>{const v=prompt('List '+name+' to buy when on hand drops to (0 = never)',at);if(v!==null&&!isNaN(+v))ivDo({action:'set',kind,key,'Reorder at':+v},'Saved')}}}));
+    c.append(b)}
+  return c}
+function drawInv(){$('#ivnote').innerHTML='Full sheets and hardware on the shelf, and what they cost. Every cabinet you build is priced from here. Offcuts are on the Sheet goods tab. <a target="_blank" href="'+IV.url+'">Open on GitHub</a>'+(IV.writable?'':'<br><span class="bad">Read-only: the app has no GitHub token, so changes cannot be saved.</span>');
+  $('#iv_scrap').value=Math.round(IV.scrap*1000)/10;$('#iv_hst').value=Math.round(IV.hst*1000)/10;
+  const B=$('#ivbuy');B.innerHTML='';if(IV.to_buy.length){const c=el('div',{className:'card'},el('h2',{textContent:'To buy'}));for(const t of IV.to_buy)c.append(el('div',{className:'item'},el('div',{className:'t',textContent:t.item}),el('span',{className:'bad',textContent:t.on_hand+' left (reorder at '+t.reorder_at+')'})));B.append(c)}
+  const S=$('#ivsheets');S.innerHTML='';for(const r of IV.sheets)S.append(ivRow('sheet',r));
+  const H=$('#ivhw');H.innerHTML='';for(const r of IV.hardware)H.append(ivRow('hardware',r));
+  const M=$('#ivmoves');M.innerHTML='';const mv=IV.moves.slice(-12).reverse();if(!mv.length)M.textContent='Nothing yet.';for(const m of mv)M.append(el('div',{textContent:m.Date+'  '+m.Item+'  '+m.Change+'  '+(m.Job?m.Job+'  ':'')+m.Notes}));
+  for(const i of ['#ivaddsheet','#ivaddhw','#ivsave'])$(i).style.display=IV.writable?'':'none'}
+$('#ivsave').onclick=async()=>{const s=+$('#iv_scrap').value,h=+$('#iv_hst').value;if(isNaN(s)||isNaN(h))return toast('Numbers only, in %');
+  if(s!=Math.round(IV.scrap*1000)/10)await ivDo({action:'setting',name:'Scrap allowance',value:s},'Scrap allowance '+s+'%');
+  if(h!=Math.round(IV.hst*1000)/10)await ivDo({action:'setting',name:'HST',value:h},'HST '+h+'%')};
+$('#ivaddsheet').onclick=()=>{const m=prompt('Material (Plywood, Hardboard, Melamine, MDF...)','Plywood');if(!m)return;const t=prompt('Nominal thickness, as a fraction: 3/4, 5/8, 1/2, 1/4 or 1/8','3/4');if(!t)return;const p=prompt('Price per 4 x 8 sheet, CAD before tax');if(p===null||isNaN(+p))return;ivDo({action:'add',kind:'sheet',material:m,thickness:t,price:+p,supplier:prompt('Supplier','Home Depot')||''},'Added '+m+' '+t)};
+$('#ivaddhw').onclick=()=>{const it=prompt('Item (what it is, size)');if(!it)return;const pk=prompt('Items in a pack','1');const pp=prompt('Price for the pack, CAD before tax');if(pp===null||isNaN(+pp))return;ivDo({action:'add',kind:'hardware',item:it,pack:+pk||1,pack_price:+pp,unit:prompt('Counted in (screws, pairs, each...)','each')||'each',supplier:prompt('Supplier','Home Depot')||''},'Added '+it)};
+async function stockCheck(folder,out,btn){btn.disabled=true;out.innerHTML='<div class="mute">Checking the stock...</div>';
+  try{const c=await api('/api/stockcheck',{folder});out.innerHTML='';const box=el('div',{style:'margin-top:10px'});
+    const s=c.scrap;box.append(el('div',{className:'mute',textContent:s.sheets+' full sheets: parts '+pct(s.parts)+', offcuts kept '+pct(s.offcuts)+', scrap '+pct(s.scrap)+' (the allowance is '+pct(c.allowance)+').'}));
+    box.append(el('div',{style:'margin:4px 0',innerHTML:'<b>Job cost: '+money(c.sheet_cost+c.hw_cost)+'</b> <span class="mute">('+money(c.sheet_cost)+' whole sheets, '+money(c.hw_cost)+' hardware, before tax)</span>'}));
+    if(c.offcut_value)box.append(el('div',{className:'mute',textContent:'Of the sheets, '+money(c.sheet_cost-c.offcut_value)+' goes into parts and scrap and '+money(c.offcut_value)+' stays on the shelf as offcuts.'}));
+    for(const r of c.rows){box.append(el('div',{className:'item'},el('div',{className:'t',textContent:r.item+(r.listed?'':'  (not on the stock list)')}),el('span',{className:r.short&&r.listed?'bad':'mute',textContent:'need '+r.need+', have '+r.on_hand+(r.short&&r.listed?', short '+r.short:'')})))}
+    if(c.built)box.append(el('div',{className:'ok',textContent:'Already marked as built: its parts were taken off the stock.'}));
+    else{const b=el('button',{className:'btn',style:'margin-top:8px',textContent:'Mark as built'});b.onclick=async()=>{
+      const sheets={};for(const r of c.rows.filter(r=>r.kind=='sheet'&&r.listed)){const v=prompt('Full '+r.item+'s used (the layout needs '+r.need+'; fewer if you cut some parts from offcuts):',r.need);if(v===null)return;sheets[r.key]=+v||0}
+      if(!confirm('Take this job\'s hardware and sheets off the stock?'+(c.short.length?'\n\nSome items are short: the counts will go below zero until you count or receive them.':'')))return;
+      b.disabled=true;try{await api('/api/built',{folder,sheets});toast('Taken off the stock');stockCheck(folder,out,btn)}catch(e){toast(e.message,9000);b.disabled=false}};box.append(b)}
+    out.append(box)}catch(e){out.innerHTML='';toast(e.message,9000)}btn.disabled=false}
 // ------------------------------------------------ sheet goods and bits
 let SG=null;
 function mmIn(t){t=String(t).trim().toLowerCase();const inch=/in$|"$/.test(t);const v=parseLen(t.replace(/mm$/,'').trim());return isNaN(v)?NaN:(inch?v*25.4:v)}

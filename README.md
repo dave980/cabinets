@@ -248,6 +248,24 @@ It asks whether the tool changer stays on the bed (sheet ripped to about 1150 mm
 
 Edge holes (confirmat pilots into panel edges) can't be drilled on a flatbed: clamp the joint and drill through the face hole with the 7 x 50 step drill.
 
+### Stock and costing (web app, Stock tab)
+
+The stock list is `docs/hardware-inventory.md` in dave980/cnc-control-files, edited by the app through GitHub like
+the sheet goods list. It holds the full sheets and the hardware on hand, their prices (pack and pack price, so the app
+works out the cost of one item), reorder points, the costing settings (scrap allowance, HST) and a log of every change.
+
+- **Costing:** every cabinet the web app builds is priced from this list (refreshed at most once a minute; the
+  summary says "prices from the stock inventory"). Sheet goods are the area the parts use plus the **scrap
+  allowance** (default 20 %), at the sheet price. The Fusion add-in still uses `hardware_catalog.json`.
+- **Stock tab:** Received (adds to on hand, optionally with the new price), Count (sets on hand), Price, Reorder
+  at, and a To buy list of everything at or below its reorder point.
+- **Files tab, Stock check:** what an export needs against what is on hand, what is short, the job cost (whole
+  sheets plus hardware), and the real scrap of that layout: parts, offcuts kept and scrap as a share of the sheets,
+  next to the allowance, so the allowance can be set from real jobs. **Mark as built** takes the hardware and the
+  full sheets off the stock (it asks how many full sheets were used, in case some parts came from offcuts) and logs
+  it; an export can only be marked once.
+- Glue is listed as a bottle per cabinet but counted and costed as a tenth of one.
+
 ### Assembly instructions (every export)
 
 Each export writes `<cabinet> - assembly.pdf` for every cabinet in it (`Standalone/assembly.py`, plain Python,

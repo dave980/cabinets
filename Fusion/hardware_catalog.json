@@ -2,8 +2,8 @@
     "_about": "Standard hardware for the cabinet scripts. Each script's hardware list looks items up here by key and adds the part code, supplier, pack size and packs to order. Edit this file to change suppliers or parts - the scripts read it every run. 'pack' is how many come in one package (1 = sold singly / per pair). Prices are not stored - check the supplier.",
     "confirmat": {
         "item": "Confirmat screw, 7 x 50 mm, flat head, #3 Pozi",
-        "code": "Rockler 61591",
-        "supplier": "Rockler (ships to Canada); also Wurth 3670000022961 (box of 100)",
+        "code": "Amazon.ca (7 x 50 mm confirmat, pack of 50)",
+        "supplier": "Amazon.ca",
         "pack": 50,
         "price": 25.0,
         "price_note": "estimate: Rockler US $17.99 a pack of 50, about $25 CAD"
@@ -225,6 +225,10 @@
         "mdf 5/8": {
             "price": 45.0,
             "note": "estimate (RONA 4x4 is $32.79)"
+        },
+        "hardboard 1/8": {
+            "price": 45.38,
+            "note": "backs: two 4x4s at $22.69, RONA 2026-12-14"
         }
     },
     "_hst": 0.13,

@@ -10,7 +10,9 @@ Hardware: from the hardware list CSV the builder saved, priced per item from the
 pack prices in hardware_catalog.json (share) and as whole packs (alone).
 
 Prices live in hardware_catalog.json ("price" on each item, "_sheets" for sheet
-goods). They are estimates in CAD before tax: edit them there.
+goods). They are estimates in CAD before tax. The web app overrides them with the
+prices and the scrap allowance in the stock inventory (dave980/cnc-control-files,
+docs/hardware-inventory.md), passed in a JSON file named by CABINET_PRICES.
 """
 import csv
 import importlib.util
@@ -20,14 +22,34 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-WASTE = 0.20                 # added to the area share for kerfs, edge margins and offcuts
+WASTE = 0.20                 # scrap allowance: added to the area share (the inventory's value wins)
 SHEET_W, SHEET_L = 1219.0, 2440.0
-NOMINAL = {'3/4': 19.05, '5/8': 15.875, '1/2': 12.7, '1/4': 6.35}
+SHARE = {'glue': 0.1}        # listed as 1 bottle; a cabinet uses about a tenth of it
+NOMINAL = {'3/4': 19.05, '5/8': 15.875, '1/2': 12.7, '1/4': 6.35, '1/8': 3.175}
 
 
 def _catalog():
     with open(os.path.join(REPO, 'hardware_catalog.json'), encoding='utf-8') as f:
-        return json.load(f)
+        cat = json.load(f)
+    src = 'hardware_catalog.json'
+    path = os.environ.get('CABINET_PRICES', '')
+    if path and os.path.isfile(path):          # prices from the stock inventory win
+        try:
+            with open(path, encoding='utf-8') as f:
+                inv = json.load(f)
+            for k, v in (inv.get('sheets') or {}).items():
+                cat.setdefault('_sheets', {})[k] = dict(cat['_sheets'].get(k, {}), price=v)
+            for k, v in (inv.get('hw') or {}).items():
+                cat[k] = dict(cat.get(k, {}), **v)
+            if inv.get('scrap') is not None:
+                cat['_scrap'] = inv['scrap']
+            if inv.get('hst') is not None:
+                cat['_hst'] = inv['hst']
+            src = 'the stock inventory'
+        except (OSError, ValueError):
+            pass
+    cat['_source'] = src
+    return cat
 
 
 def _export():
@@ -52,6 +74,7 @@ def sheet_goods(design, cat):
     ex = _export()
     parts, _ = ex.read_design(design)
     sheets = cat.get('_sheets', {})
+    waste = cat.get('_scrap', WASTE)
     groups = {}
     for p in parts:
         mat = getattr(p, 'material', 'plywood')
@@ -59,12 +82,13 @@ def sheet_goods(design, cat):
     out = []
     for (mat, nom), group in sorted(groups.items(), key=lambda g: -NOMINAL[g[0][1]]):
         area = sum(p.area() for p in group)
-        share = area / (SHEET_W * SHEET_L) * (1 + WASTE)
+        share = area / (SHEET_W * SHEET_L) * (1 + waste)
         try:
             _, whole, _ = ex.L.layout(group, ex.RIP_WIDTH if ex.MODE == 'rip' else ex.FULL_WIDTH, ex.SHEET_LENGTH)
         except Exception:
             whole = math.ceil(share)
-        entry = sheets.get(f'{mat} {nom}') or sheets.get(f'plywood {nom}') or {}
+        entry = (sheets.get(f'{mat} {nom}') or sheets.get(f'hardboard {nom}' if nom == '1/8' else '')
+                 or sheets.get(f'plywood {nom}') or {})
         price = entry.get('price')
         note = '' if entry.get('price') is not None else 'no price in hardware_catalog.json'
         out.append((f'{nom}" {mat}', len(group), share, whole, price,
@@ -122,7 +146,9 @@ def hardware(csv_path, cat):
             continue
         each = price / pack if pack > 1 else price
         packs = math.ceil(qty / pack) if pack > 1 else int(math.ceil(qty))
-        out.append((qty, r[1], pack, price, qty * each, packs, packs * price, ''))
+        use = qty * SHARE.get(key, 1)            # what this cabinet uses of it
+        out.append((qty, r[1], pack, price, use * each, packs, packs * price,
+                    f'{SHARE[key]:.0%} of one a cabinet' if key in SHARE else ''))
     return out
 
 
@@ -136,7 +162,7 @@ def report(design, csv_path, job=''):
     sg_share, sg_alone = sum(r[5] for r in sg) + sum(r[2] for r in pt), sum(r[6] for r in sg) + sum(r[3] for r in pt)
     hw_share, hw_alone = sum(r[4] for r in hw), sum(r[6] for r in hw)
     total, alone = sg_share + hw_share, sg_alone + hw_alone
-    lines = ['COST ESTIMATE (CAD before tax; prices in hardware_catalog.json)']
+    lines = [f'COST ESTIMATE (CAD before tax; prices from {cat.get("_source", "hardware_catalog.json")})']
     for label, n, share, whole, price, c_share, c_alone, note in sg:
         lines.append(f'  {label}: {n} part{"s" if n != 1 else ""}, {share:.2f} sheets of material'
                      + (f' at {money(price)} = {money(c_share)}' if price else '')
@@ -151,7 +177,7 @@ def report(design, csv_path, job=''):
     lines += [f'  CABINET COST: {money(total)}   ({money(total * (1 + hst))} with {hst:.0%} HST)',
               f'  Built on its own, buying whole sheets and packs: {money(alone)} '
               f'({money(alone * (1 + hst))} with HST)',
-              f'  Material share includes {WASTE:.0%} for kerfs and offcuts.']
+              f'  Sheet goods include a {cat.get("_scrap", WASTE):.0%} scrap allowance (kerfs, edges, scrap not kept).']
     path = None
     if csv_path:
         path = os.path.splitext(csv_path)[0] + ' - cost.csv'
