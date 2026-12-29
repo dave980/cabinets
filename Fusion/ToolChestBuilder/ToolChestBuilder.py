@@ -43,7 +43,7 @@ LAYOUT = {             # drawer openings top to bottom, inches; they fill the dr
 SECTIONS = None        # None = LAYOUT for the slide type
 TOP = True             # work surface
 HEIGHT = 36            # floor to the top surface
-DEPTH = 24
+DEPTH = 23.5
 BACK = True
 LEGS = False           # True: adjustable legs instead of the kick plate
 FLOOR = False          # True: no kick and no legs, the bottom sits on the floor
@@ -155,6 +155,7 @@ def run(_context: str):
     m.TOP, m.BACK = TOP, BACK
     m.NAME = 'Tool chest base'
     m.SLIDES = SLIDES
+    m.SYSTEM32 = False     # many shallow drawers: slides go where each drawer needs them, not on the 32 mm grid
     m.BOX_TOP_CLEAR = m.BOX_BOTTOM_CLEAR = BOX_CLEAR
     m.BOTTOM_UP = BOTTOM_UP
     m.PLY, m.BOX_PLY, m.THIN_PLY, m.BOTTOM_PLY = PLY, BOX_PLY, THIN_PLY, BOTTOM_PLY

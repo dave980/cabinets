@@ -249,6 +249,18 @@ It asks whether the tool changer stays on the bed (sheet ripped to about 1150 mm
 
 Edge holes (confirmat pilots into panel edges) can't be drilled on a flatbed: clamp the joint and drill through the face hole with the 7 x 50 step drill.
 
+### Standard sides (32 mm system)
+
+Base cabinets are built to one standard so every side of one height and depth is the same part, whatever the width,
+drawers or doors: **23-1/2" deep** (four sides fit a full-width sheet), **top rails** instead of a top panel, and
+`SYSTEM32 = True`. Each side gets three columns of 5 mm holes, 12 mm deep (37, 261 and 453 mm from the front), on a
+32 mm grid from the bottom up. The slides' carcass screws, the hinge mounting plates (Euro screws) and the shelf pins
+all go in those holes, so the builder puts each drawer slide on the row nearest the middle of its box (moving or
+shortening the box a little within its clearances) and each hinge plate between two rows. Left sides are all
+identical, and so are right sides. Tool chests keep their own slide holes (`SYSTEM32 = False`: many shallow drawers).
+Check before the first run: the slides' cabinet-member screw holes must line up with 37, 261 and 453 mm, and the
+hinge plates' holes must pass a 6.3 mm Euro screw.
+
 ### Stock and costing (web app, Stock tab)
 
 The stock list is `docs/hardware-inventory.md` in dave980/cnc-control-files, edited by the app through GitHub like

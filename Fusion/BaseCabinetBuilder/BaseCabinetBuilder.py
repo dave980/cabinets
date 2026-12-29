@@ -53,8 +53,8 @@ CSK_TAPER = '-45 deg'          # 90 degree countersink: narrows going into the p
 PROMPT = True                  # ask for sections/width when run from Fusion
 SECTIONS = '5, 6, 8, 10'       # top to bottom, see above
 WIDTH = 24                     # inches
-DEPTH = 24                     # standard base cabinet depth, front of carcass to back
-TOP = True                     # build the top panel
+DEPTH = 23.5                   # standard base cabinet depth, front of carcass to back (4 sides fit a sheet)
+TOP = False                    # build the top panel (standard: top rails, for a countertop)
 BACK = True                    # build the back panel
 STD_HEIGHT_TOP = 36            # standard: floor to top surface, with a top
 STD_HEIGHT_NO_TOP = 34.5       # standard box height under a 1 1/2" countertop
@@ -75,6 +75,8 @@ PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measure
 BOX_PLY = '1/2'                # drawer boxes (shelves are carcass ply)
 THIN_PLY = '1/4'               # drawer bottoms (1/4 ply or hardboard)
 BACK_PLY = '1/8'               # back panel: 1/8 hardboard in a groove (no fasteners); 1/2 or more is confirmat-screwed
+SYSTEM32 = True                # sides drilled on the 32 mm system: the same holes take slides, hinge plates and
+                               # shelf pins, so every side of one height and depth is the same part
 HINGES = 'generic'            # 'generic' (Chibery: screws in the box) or 'blum' (Euro screws, 45/9.5 cup holes)
 BOTTOM_PLY = None              # drawer bottoms if not THIN_PLY (tool chest: 1/2)
 SLIDES = 'standard'            # 'standard' 100 lb (1/2" per side) or 'heavy' 200 lb (3/4" per side, 53 mm tall)
@@ -669,6 +671,10 @@ def run(_context: str):
     P('HingePlateHoleSpacing', '32 mm', comment='Mounting plate screws, vertical centres')
     P('HingePlateHoleDia', '5 mm' if HINGES == 'blum' else '1/8 in', comment='Plate holes: 5 mm for Euro screws (Blum), 1/8" pilots for the screws that come with generic hinges')
     P('HingePlateHoleDepth', '12 mm')
+    P('GridPitch', '32 mm', comment='32 mm system: hole spacing, up the side')
+    P('GridHoleDia', '5 mm', comment='32 mm system holes: slides, hinge plates and shelf pins')
+    P('GridHoleDepth', '12 mm')
+    P('GridFirstRow', 'BaseKickHeight + BasePlyThick + GridPitch / 2', comment='Lowest row of holes')
     P('ShelfPinDia', '5 mm')
     P('ShelfPinDepth', '10 mm')
     P('ShelfPinSpacing', '32 mm', comment='Vertical spacing of shelf pin holes')
@@ -710,13 +716,47 @@ def run(_context: str):
         P('SectionWeightTotal', ' + '.join(f'Section{i}Weight' for i in range(1, n + 1)), '')
         for i in range(1, n + 1):
             P(f'Section{i}Opening', f'DrawerZoneHeight * Section{i}Weight / SectionWeightTotal')
+    inch_cm = 2.54
+
+    def grid_rows():
+        """Heights (cm) of the 32 mm rows, from the first row up to just under the drawer zone top."""
+        z, top, pitch = b.ev('GridFirstRow'), b.ev('DrawerZoneTop') - b.ev('GridPitch') / 2, b.ev('GridPitch')
+        out = []
+        while z <= top + 1e-6:
+            out.append(z)
+            z += pitch
+        return out
+
     for i, (k, v) in enumerate(secs, 1):
         above = 'DrawerZoneTop' if i == 1 else f'Section{i - 1}Bottom'
         P(f'Section{i}Bottom', f'{above} - Section{i}Opening')
         if k == 'drawer':
-            P(f'Section{i}BoxZ', f'Section{i}Bottom + DrawerBoxBottomClear')
-            P(f'Section{i}BoxHeight', f'Section{i}Opening - DrawerBoxBottomClear - DrawerBoxTopClear')
-            P(f'Section{i}SlideZ', f'Section{i}BoxZ + Section{i}BoxHeight / 2', comment='Slide centreline')
+            bz_e = f'Section{i}Bottom + DrawerBoxBottomClear'
+            bh_e = f'Section{i}Opening - DrawerBoxBottomClear - DrawerBoxTopClear'
+            if SYSTEM32:
+                # the slide's carcass screws go in the 32 mm holes: put the slide on the row nearest the middle
+                # of the box; move it within the box if the box is tall enough, else shorten the box around it
+                bz, bh, sh = b.ev(bz_e), b.ev(bh_e), b.ev('DrawerSlideHeight')
+                rows = grid_rows()
+                mid = bz + bh / 2
+                # the box may move into its clearances, down to 1/4" below and 1/2" above
+                lo = b.ev(f'Section{i}Bottom') + 0.25 * inch_cm
+                hi = b.ev(f'Section{i}Bottom + Section{i}Opening') - 0.5 * inch_cm
+                ok = [z for z in rows if lo + sh / 2 <= z <= hi - sh / 2]
+                r = min(ok or rows, key=lambda z: abs(z - mid))
+                nz = min(bz, r - sh / 2)                       # the slide must sit inside the box side
+                nz = max(nz, r + sh / 2 - bh)
+                top = nz + bh
+                nz, top = max(nz, lo), min(top, hi)            # stay in the opening; shorten if needed
+                if abs(nz - bz) > 1e-6 or abs(top - nz - bh) > 1e-6:
+                    bz_e, bh_e = f'{fmt(nz)} cm', f'{fmt(top - nz)} cm'
+                P(f'Section{i}BoxZ', bz_e)
+                P(f'Section{i}BoxHeight', bh_e)
+                P(f'Section{i}SlideZ', f'{fmt(r)} cm', comment='Slide centreline, on a 32 mm row')
+            else:
+                P(f'Section{i}BoxZ', bz_e)
+                P(f'Section{i}BoxHeight', bh_e)
+                P(f'Section{i}SlideZ', f'Section{i}BoxZ + Section{i}BoxHeight / 2', comment='Slide centreline')
 
     # ---------- sanity checks before building ----------
     inch = 2.54
@@ -727,7 +767,8 @@ def run(_context: str):
         op = b.ev(f'Section{i}Opening')
         if k == 'drawer' and b.ev(f'Section{i}BoxHeight') < min_box:
             problems.append(f'Section {i} (drawer): box would be {b.ev(f"Section{i}BoxHeight") / inch:.2f}" '
-                            f'tall, needs at least {min_box / inch:.2f}"')
+                            f'tall, needs at least {min_box / inch:.2f}"'
+                            + (' (its slide has to sit on a 32 mm row: make the opening taller)' if SYSTEM32 else ''))
         if k == 'door' and op < MIN_DOOR_OPENING * inch:
             problems.append(f'Section {i} (door): opening would be {op / inch:.2f}", '
                             f'needs at least {MIN_DOOR_OPENING}"')
@@ -871,11 +912,24 @@ def run(_context: str):
             return left, left_b, f'BasePlyThick - {depth}', f'{depth} + 1 mm'
         return right, right_b, 'BaseWidth - BasePlyThick - 1 mm', f'{depth} + 1 mm'
 
+    # ---------- 32 mm system holes: the same in every side of this height and depth ----------
+    if SYSTEM32:
+        cols = []
+        for c in ('37 mm', '261 mm', '453 mm'):        # front (plates, pins, slides), middle and rear (slides, pins)
+            if b.ev(c) < b.ev('BackFront') - b.ev('GridHoleDia'):
+                cols.append(c)
+        grid = [(c, f'{fmt(z)} cm') for c in cols for z in grid_rows()]
+        for side in ('left', 'right'):
+            pc, pb, w0, dw = side_bore(side, 'GridHoleDepth')
+            b.bore(pc, pb, 'YZ', f'System 32 holes {side}', grid, 'GridHoleDia', w0, dw)
+        grid_note = (f'32 mm system: {len(cols)} columns x {len(grid_rows())} rows of 5 mm holes in each side '
+                     f'({len(grid)} a side) for the slides, hinge plates and shelf pins.')
+
     # ---------- sections ----------
     bx0, bw = 'DrawerBoxX0', 'DrawerBoxWidth'
     by0, bd = 'DrawerSlideSetback', 'DrawerBoxDepth'
     t, gd = 'BoxPlyThick', 'DrawerGrooveDepth'
-    summary = []
+    summary = [grid_note] if SYSTEM32 else []
     two_doors = WIDTH > DOOR_SPLIT_WIDTH
     n_drawers = n_leaves = n_hinges = n_shelves = n_false = n_blind = 0   # for the hardware list
     edge_cm = 0.0        # exposed carcass and front edges, for melamine edge banding
@@ -937,10 +991,11 @@ def run(_context: str):
             b.holes(rc, rb, 'Slide holes', dh, f'{bx0} + {bw} - {t}', t)
             # slide screw holes: carcass sides
             ch = [(f'DrawerSlideCarcassHole{k} + {by0}', sz) for k in (1, 2, 3)]
-            b.holes(left, left_b, f'Slide holes D{i}', ch, 'BasePlyThick - CarcassSlidePilotDepth',
-                    'CarcassSlidePilotDepth', 'CarcassSlidePilotDia')
-            b.holes(right, right_b, f'Slide holes D{i}', ch, 'BaseWidth - BasePlyThick', 'CarcassSlidePilotDepth',
-                    'CarcassSlidePilotDia')
+            if not SYSTEM32:      # with the 32 mm system the slide screws go in the grid holes
+                b.holes(left, left_b, f'Slide holes D{i}', ch, 'BasePlyThick - CarcassSlidePilotDepth',
+                        'CarcassSlidePilotDepth', 'CarcassSlidePilotDia')
+                b.holes(right, right_b, f'Slide holes D{i}', ch, 'BaseWidth - BasePlyThick', 'CarcassSlidePilotDepth',
+                        'CarcassSlidePilotDia')
             summary.append(f'{i}: drawer, opening {b.ev(O) / inch:.3f}", box {b.ev(bh) / inch:.3f}" tall')
             edge_cm += 2 * (b.ev('BaseWidth') + b.ev(fh))
             n_drawers += 1
@@ -978,6 +1033,9 @@ def run(_context: str):
         hz = [f'{dz0} + HingeFromEnd', f'{dz0} + {dh} - HingeFromEnd']
         if b.ev(dh) > 40 * inch:
             hz.insert(1, f'{dz0} + {dh} / 2')
+        if SYSTEM32:     # each mounting plate's two screws go in two neighbouring rows: the hinge sits between them
+            mids = [(a + c) / 2 for a, c in zip(grid_rows(), grid_rows()[1:])]
+            hz = [f'{fmt(min(mids, key=lambda m: abs(m - b.ev(z))))} cm' for z in hz]
         n_leaves += len(leaves)
         edge_cm += sum(2 * (b.ev(lv[2]) + b.ev(dh)) for lv in leaves)
         n_hinges += len(leaves) * len(hz)
@@ -999,7 +1057,8 @@ def run(_context: str):
             for z in hz:
                 plate += [('HingePlateSetback', f'{z} + HingePlateHoleSpacing / 2'),
                           ('HingePlateSetback', f'{z} - HingePlateHoleSpacing / 2')]
-            b.bore(pc, pb, 'YZ', f'Hinge plates S{i} {side}', plate, 'HingePlateHoleDia', w0, dw)
+            if not SYSTEM32:
+                b.bore(pc, pb, 'YZ', f'Hinge plates S{i} {side}', plate, 'HingePlateHoleDia', w0, dw)
 
         # adjustable shelf on pins, centred in the section
         shelf = ''
@@ -1007,15 +1066,19 @@ def run(_context: str):
         if SHELF and b.ev(O) >= 12 * inch and rows >= 3:
             centre = f'( {Bt} + {O} / 2 )'
             zs = [f'{centre} + ( {k} - {fmt((rows - 1) / 2)} ) * ShelfPinSpacing' for k in range(rows)]
-            cols = ['ShelfPinFromFront', 'BackFront - ShelfPinFromBack']
-            pins = [(y, z) for y in cols for z in zs]
-            for side in ('left', 'right'):
-                pc, pb, w0, dw = side_bore(side, 'ShelfPinDepth')
-                b.bore(pc, pb, 'YZ', f'Shelf pins S{i} {side}', pins, 'ShelfPinDia', w0, dw)
-            rest_z = f'{zs[rows // 2]} + ShelfPinDia / 2'          # shelf sits on the middle row of pins
+            if SYSTEM32:          # pins go in the grid holes; the shelf starts on the row nearest the middle
+                rz = min(grid_rows(), key=lambda z: abs(z - b.ev(centre)))
+                rest_z = f'{fmt(rz)} cm + ShelfPinDia / 2'
+            else:
+                cols = ['ShelfPinFromFront', 'BackFront - ShelfPinFromBack']
+                pins = [(y, z) for y in cols for z in zs]
+                for side in ('left', 'right'):
+                    pc, pb, w0, dw = side_bore(side, 'ShelfPinDepth')
+                    b.bore(pc, pb, 'YZ', f'Shelf pins S{i} {side}', pins, 'ShelfPinDia', w0, dw)
+                rest_z = f'{zs[rows // 2]} + ShelfPinDia / 2'          # shelf sits on the middle row of pins
             b.part(sc, f'S{i} Shelf', 'BasePlyThick + ShelfClear', 'BaseWidth - 2 * ( BasePlyThick + ShelfClear )',
                    'ShelfFrontSetback', 'BackFront - ShelfRearClear - ShelfFrontSetback', rest_z, 'BasePlyThick')
-            shelf = f', shelf on {rows} rows of pin holes'
+            shelf = ', shelf on pins in the 32 mm holes' if SYSTEM32 else f', shelf on {rows} rows of pin holes'
             n_shelves += 1
         swing = f', hinged on the {leaves[0][3]}' if len(leaves) == 1 else ', pair of doors'
         summary.append(f'{i}: {len(leaves)} door{"s" if len(leaves) > 1 else ""}{swing}, '
@@ -1064,6 +1127,9 @@ def run(_context: str):
         ] if HINGES == 'blum' else [
             (n_hinges, 'Concealed cup hinges, 35 mm cup, frameless full overlay, soft close, with clip-on plates '
              'and screws (Chibery 110 deg, 20-pack)', f'{n_leaves} door{"s" if n_leaves != 1 else ""}' + ' - the screws come with them', 'hinge_generic'),
+            *([(n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates into the 32 mm holes, 2 each '
+               '(the screws in the hinge box are too thin for 5 mm holes; check the plate holes pass a 6.3 mm screw)',
+               'slide_screw_euro')] if SYSTEM32 else []),
         ]),
         (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf', 'shelf_pin'),
         (n_drawers + n_leaves + n_false, 'Pulls or knobs',

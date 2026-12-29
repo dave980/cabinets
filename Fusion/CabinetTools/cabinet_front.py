@@ -43,18 +43,18 @@ def standard_sizes(t, kind='base', top=True):
     """Standard sizes (inches) for a type; kind is base/upper for the corners."""
     h_base = 36 if top else 34.5
     if t == 'base':
-        return dict(width=24, height=h_base, depth=24)
+        return dict(width=24, height=h_base, depth=23.5)
     if t == 'chest':
-        return dict(width=24, height=h_base, depth=24)
+        return dict(width=24, height=h_base, depth=23.5)
     if t == 'sink':
-        return dict(width=36, height=h_base, depth=24, false_front=6)
+        return dict(width=36, height=h_base, depth=23.5, false_front=6)
     if t == 'upper':
         return dict(width=30, height=30, depth=12)
     if t == 'blind':
-        return (dict(width=36, door_width=18, height=h_base, depth=24) if kind == 'base'
+        return (dict(width=36, door_width=18, height=h_base, depth=23.5) if kind == 'base'
                 else dict(width=30, door_width=15, height=30, depth=12))
     if t in ('l', 'diagonal'):
-        return (dict(wall1=36, wall2=36, height=h_base, depth=24) if kind == 'base'
+        return (dict(wall1=36, wall2=36, height=h_base, depth=23.5) if kind == 'base'
                 else dict(wall1=24, wall2=24, height=30, depth=12))
     return dict(width=24)                                      # fronts
 
@@ -62,9 +62,9 @@ def standard_sizes(t, kind='base', top=True):
 DEFAULTS = dict(
     job='', type='base', corner_kind='base', sections='5, 6, 8, 10', slides='standard',
     openings=CHEST_LAYOUT['standard'], heights='4.825, 5.815, 7.795, 9.775', front_kind='drawer',
-    front_style='shaker', hinge='left', blind_side='left', inside='shelves', top=True, back=True,
+    front_style='shaker', hinge='left', blind_side='left', inside='shelves', top=False, back=True,
     shelf=True, support='kick plate', material='plywood', ply='3/4', box_ply='1/2', thin_ply='1/4', back_ply='1/8', bottom_ply='1/2',
-    width=24, height=36, depth=24, overhang=1, false_front=6, door_width=18, wall1=36, wall2=36,
+    width=24, height=34.5, depth=23.5, overhang=1, false_front=6, door_width=18, wall1=36, wall2=36,
 )
 
 # input id: (label, kind, types it shows for, tooltip)
