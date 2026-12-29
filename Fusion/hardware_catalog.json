@@ -34,6 +34,15 @@
         "price": 15.75,
         "price_note": "RONA 2026-12-14: Blum soft-close $31.49 a pair. Generic soft-close about $7.76 each (10 for $77.59)"
     },
+    "hinge_generic": {
+        "item": "Chibery frameless soft-close hinge, 110 deg, full overlay, 35 mm cup, clip-on plate and screws included",
+        "code": "Chibery 20 Pack Frameless Soft Close Cabinet Hinge, 110 Degree, 45 mm",
+        "supplier": "Amazon.ca",
+        "pack": 20,
+        "price": 52.99,
+        "check": "Before drilling doors, check the cup fits 22.5 mm from the door edge (HingeCupInset) and the plate holes sit 37 mm from the front edge, 32 mm apart.",
+        "price_note": "Amazon.ca 2026-12-28: $52.99 for 20 ($42.39 with the coupon)"
+    },
     "hinge_plate": {
         "item": "Blum CLIP mounting plate, 0 mm, 2-piece, for Euro screws (5 mm holes)",
         "code": "Blum 175H9100",

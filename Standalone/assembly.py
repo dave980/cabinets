@@ -376,9 +376,15 @@ def steps_for(built, names):
 
     doors = pick(r'Door.*', r'S\d+ Door.*', r'S\d+ Blind Panel')
     if doors:
-        txt = ('Set each hinge in its 35 mm cup and screw it down with 2 Euro screws into the pre-drilled 5 mm '
-               'holes. Screw the mounting plates to the sides at their 5 mm holes with Euro screws too, clip the '
-               'doors on and adjust the hinge screws for even 1/8" gaps.')
+        if 'Euro screws' in ' '.join(t for _, t in hw if 'hinge cups' in t):
+            txt = ('Set each hinge in its 35 mm cup and screw it down with 2 Euro screws into the pre-drilled 5 mm '
+                   'holes. Screw the mounting plates to the sides at their 5 mm holes with Euro screws too, clip the '
+                   'doors on and adjust the hinge screws for even 1/8" gaps.')
+        else:
+            txt = ('Set each hinge in its 35 mm cup, square to the door edge, and screw it down with the screws '
+                   'that came with the hinges (a self-centring bit or an awl marks the holes). Screw the mounting '
+                   'plates to the sides at the 1/8" pilot holes, clip the doors on and adjust the hinge screws '
+                   'for even 1/8" gaps.')
         if any('Blind' in d for d in doors):
             txt += ' The blind panel screws on from inside the cabinet; it does not open.'
         steps.append(('Doors', doors, txt))

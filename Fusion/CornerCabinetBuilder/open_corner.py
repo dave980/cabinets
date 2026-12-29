@@ -35,6 +35,7 @@ import adsk.fusion
 
 SQ2 = math.sqrt(2)
 INCH = 2.54
+HINGES = 'generic'                # 'generic' (Chibery: screws in the box) or 'blum' (Euro screws, 45/9.5 cup holes)
 SUSAN_SIZES = (32, 28, 24, 20, 18)        # standard full-round lazy susan diameters, inches
 
 STD = {'base': {'w1': 36, 'w2': 36, 'depth': 24, 'height': 36},
@@ -206,7 +207,7 @@ class Corner:
         P('HingeCupScrewDepth', '11 mm', comment='Cup screw holes: 5 mm for Euro screws')
         P('HingePlateSetback', '37 mm', comment='Front edge of the hinge side to mounting plate screws')
         P('HingePlateHoleSpacing', '32 mm')
-        P('HingePlateHoleDia', '5 mm')
+        P('HingePlateHoleDia', '5 mm' if HINGES == 'blum' else '1/8 in', comment='Plate holes: 5 mm for Euro screws (Blum), 1/8" pilots for the screws that come with generic hinges')
         P('HingePlateHoleDepth', '12 mm')
         if base:
             K, KD, FR, R, OH = 4.0, 4.0, 2.0, 3.0, 1.0
@@ -316,7 +317,7 @@ class Corner:
         dA = self.box('Door A', xa0, wa, W2 - D - T, 'BasePlyThick', dz0, dh)
         b.bore(*dA, 'XZ', 'Hinge cups', [(s(W1 - g / 2) + ' - HingeCupInset', s(z)) for z in hz], 'HingeCupDia',
                f'{s(W2 - D)} - HingeCupDepth', 'HingeCupDepth + 1 mm', axis_dir=1)
-        b.bore(*dA, 'XZ', 'Hinge cup screws', [(s(W1 - g / 2) + ' - HingeCupInset - HingeCupScrewOffset',
+        HINGES == 'blum' and b.bore(*dA, 'XZ', 'Hinge cup screws', [(s(W1 - g / 2) + ' - HingeCupInset - HingeCupScrewOffset',
                                                 f'{s(z)} {pm} HingeCupScrewSpacing / 2') for z in hz for pm in '+-'],
                'HingePlateHoleDia', f'{s(W2 - D)} - HingeCupScrewDepth', 'HingeCupScrewDepth + 1 mm', axis_dir=1)
         self.plate_holes(*self.sideA, 'YZ', 'Hinge plates', f'{s(W2 - D)} + HingePlateSetback', hz,
@@ -325,7 +326,7 @@ class Corner:
         dB = self.box('Door B', D, 'BasePlyThick', yb0, hb, dz0, dh)
         b.bore(*dB, 'YZ', 'Hinge cups', [(s(yb0) + ' + HingeCupInset', s(z)) for z in hz], 'HingeCupDia',
                f'{s(D)} - 1 mm', 'HingeCupDepth + 1 mm', axis_dir=1)
-        b.bore(*dB, 'YZ', 'Hinge cup screws', [(s(yb0) + ' + HingeCupInset + HingeCupScrewOffset',
+        HINGES == 'blum' and b.bore(*dB, 'YZ', 'Hinge cup screws', [(s(yb0) + ' + HingeCupInset + HingeCupScrewOffset',
                                                 f'{s(z)} {pm} HingeCupScrewSpacing / 2') for z in hz for pm in '+-'],
                'HingePlateHoleDia', f'{s(D)} - 1 mm', 'HingeCupScrewDepth + 1 mm', axis_dir=1)
         self.plate_holes(*self.sideB, 'XZ', 'Hinge plates', f'{s(D)} - HingePlateSetback', hz,
@@ -403,7 +404,7 @@ class Corner:
         b.bore(dc, db, 'XZ', 'Hinge cups', [(cx, s(z)) for z in hz], 'HingeCupDia', '1 mm', 'HingeCupDepth + 1 mm',
                axis_dir=-1)
         sx = f'{cx} - HingeCupScrewOffset' if right else f'{cx} + HingeCupScrewOffset'
-        b.bore(dc, db, 'XZ', 'Hinge cup screws', [(sx, f'{s(z)} {pm} HingeCupScrewSpacing / 2') for z in hz
+        HINGES == 'blum' and b.bore(dc, db, 'XZ', 'Hinge cup screws', [(sx, f'{s(z)} {pm} HingeCupScrewSpacing / 2') for z in hz
                                                   for pm in '+-'], 'HingePlateHoleDia', '1 mm',
                'HingeCupScrewDepth + 1 mm', axis_dir=-1)
         self.doors = [('', dl, dh, 'right' if right else 'left')]
@@ -535,11 +536,16 @@ class Corner:
         n_hinges = n_doors * len(hz)
         rows = [
             (self.screws, 'Confirmat screws, 7 x 50 mm', 'carcass joinery', 'confirmat'),
-            (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
-             f'{n_doors} door{"s" if n_doors > 1 else ""}', 'hinge'),
-            (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
-            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
-            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
+            *([
+                (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
+                 f'{n_doors} door{"s" if n_doors > 1 else ""}', 'hinge'),
+                (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
+                (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
+                (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
+            ] if HINGES == 'blum' else [
+                (n_hinges, 'Concealed cup hinges, 35 mm cup, frameless full overlay, soft close, with clip-on plates '
+                 'and screws (Chibery 110 deg, 20-pack)', f'{n_doors} door{"s" if n_doors > 1 else ""}' + ' - the screws come with them', 'hinge_generic'),
+            ]),
             (n_doors, 'Pulls or knobs', 'one per door; holes are not drilled here', 'pull'),
             (4, '#10 x 3" cabinet screws', 'through the backs into the wall studs, 2 per back (estimate)', 'wall_screw'),
         ]

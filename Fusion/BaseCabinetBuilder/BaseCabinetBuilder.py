@@ -75,6 +75,7 @@ PLY = '3/4'                    # carcass, doors and fronts: 3/4, 5/8, or measure
 BOX_PLY = '5/8'                # drawer boxes and shelves
 THIN_PLY = '1/4'               # drawer bottoms (1/4 ply or hardboard)
 BACK_PLY = '1/8'               # back panel: 1/8 hardboard in a groove (no fasteners); 1/2 or more is confirmat-screwed
+HINGES = 'generic'            # 'generic' (Chibery: screws in the box) or 'blum' (Euro screws, 45/9.5 cup holes)
 BOTTOM_PLY = None              # drawer bottoms if not THIN_PLY (tool chest: 1/2)
 SLIDES = 'standard'            # 'standard' 100 lb (1/2" per side) or 'heavy' 200 lb (3/4" per side, 53 mm tall)
 BOX_TOP_CLEAR = 1.0            # inches, drawer box top to the opening above
@@ -658,7 +659,7 @@ def run(_context: str):
     P('HingeFromEnd', '3.5 in', comment='Door top/bottom edge to cup centre')
     P('HingePlateSetback', '37 mm', comment='Carcass front edge to mounting plate screws')
     P('HingePlateHoleSpacing', '32 mm', comment='Mounting plate screws, vertical centres')
-    P('HingePlateHoleDia', '5 mm', comment='5 mm for Euro screws, 1/8" pilot for wood screws')
+    P('HingePlateHoleDia', '5 mm' if HINGES == 'blum' else '1/8 in', comment='Plate holes: 5 mm for Euro screws (Blum), 1/8" pilots for the screws that come with generic hinges')
     P('HingePlateHoleDepth', '12 mm')
     P('ShelfPinDia', '5 mm')
     P('ShelfPinDepth', '10 mm')
@@ -980,7 +981,7 @@ def run(_context: str):
                    '1 mm', 'HingeCupDepth + 1 mm', axis_dir=-1)
             # 5 mm holes for the cup's two Euro screws (45/9.5), away from the hinge edge
             sx = f'{hx} + HingeCupScrewOffset' if side == 'left' else f'{hx} - HingeCupScrewOffset'
-            b.bore(dc, db, 'XZ', 'Hinge cup screws', [(sx, f'{z} {pm} HingeCupScrewSpacing / 2') for z in hz
+            HINGES == 'blum' and b.bore(dc, db, 'XZ', 'Hinge cup screws', [(sx, f'{z} {pm} HingeCupScrewSpacing / 2') for z in hz
                                                       for pm in '+-'], 'HingePlateHoleDia',
                    '1 mm', 'HingeCupScrewDepth + 1 mm', axis_dir=-1)
             # mounting plate pilot holes in the carcass side on the hinge side
@@ -1043,11 +1044,16 @@ def run(_context: str):
          'under the bottom panel, see the leg positions above', 'leg'),
         (leg_count(WIDTH) * 4 if LEGS else 0, 'Euro screws, 6.3 x 13 mm', 'legs to the bottom, 4 each (check the leg '
          'plate holes pass a 6.3 mm screw)', 'slide_screw_euro'),
-        (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
-         f'{n_leaves} door{"s" if n_leaves != 1 else ""}', 'hinge'),
-        (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
-        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
-        (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
+        *([
+            (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
+             f'{n_leaves} door{"s" if n_leaves != 1 else ""}', 'hinge'),
+            (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
+            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
+            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
+        ] if HINGES == 'blum' else [
+            (n_hinges, 'Concealed cup hinges, 35 mm cup, frameless full overlay, soft close, with clip-on plates '
+             'and screws (Chibery 110 deg, 20-pack)', f'{n_leaves} door{"s" if n_leaves != 1 else ""}' + ' - the screws come with them', 'hinge_generic'),
+        ]),
         (n_shelves * 4, 'Shelf pins, 5 mm', '4 per shelf', 'shelf_pin'),
         (n_drawers + n_leaves + n_false, 'Pulls or knobs',
          'one per drawer front, false front and door; holes are not drilled here', 'pull'),

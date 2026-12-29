@@ -47,6 +47,7 @@ WIDTH = 24.0                      # inches
 HEIGHTS = [4.825, 5.815, 7.795, 9.775]   # inches, one front per height
                                   # (default BaseCabinetBuilder cabinet: 5, 6, 8, 10)
 HINGE_SIDE = 'left'               # doors only: 'left' or 'right'
+HINGES = 'generic'                # 'generic' (Chibery: screws in the box) or 'blum' (Euro screws, 45/9.5 cup holes)
 SPACING = '2 in'                  # gap between fronts in the layout
 PLY = '3/4'                       # stock thickness: 3/4, 5/8, or measured (0.71, 18 mm)
 
@@ -343,7 +344,7 @@ def run(_context: str):
     P('HingeCupScrewOffset', '9.5 mm', comment='Cup screws: Blum 45/9.5 pattern, this far in from the cup centre')
     P('HingeCupScrewSpacing', '45 mm', comment='Cup screws: apart, along the door edge')
     P('HingeCupScrewDepth', '11 mm', comment='Cup screw holes: 5 mm for Euro screws')
-    P('HingePlateHoleDia', '5 mm', comment='5 mm holes for Euro screws')
+    P('HingePlateHoleDia', '5 mm' if HINGES == 'blum' else '1/8 in', comment='Plate holes: 5 mm for Euro screws (Blum), 1/8" pilots for the screws that come with generic hinges')
     P('HingeFromEnd', '3.5 in', comment='Top/bottom edge to hinge cup centre')
 
     inch = 2.54
@@ -438,7 +439,7 @@ def run(_context: str):
             for y in ys:
                 b.hole(pieces, 'Hinge cup', hx, y, 'HingeCupDia', '-1 in', '1 in + HingeCupDepth')
                 sx = f'{hx} + HingeCupScrewOffset' if HINGE_SIDE == 'left' else f'{hx} - HingeCupScrewOffset'
-                for pm in '+-':
+                for pm in ('+-' if HINGES == 'blum' else ''):      # Blum 45/9.5 holes for Euro screws
                     b.hole(pieces, 'Hinge cup screw', sx, f'{y} {pm} HingeCupScrewSpacing / 2', 'HingePlateHoleDia',
                            '-1 in', '1 in + HingeCupScrewDepth')
             n_hinges += len(ys)
@@ -461,11 +462,16 @@ def run(_context: str):
     ]
     if KIND == 'door':
         hw += [
-            (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
-             f'{n} door{"s" if n != 1 else ""}', 'hinge'),
-            (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
-            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
-            (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
+            *([
+                (n_hinges, 'Concealed cup hinges, 35 mm cup, full overlay, screw-on (Blum CLIP top or similar)',
+                 f'{n} door{"s" if n != 1 else ""}', 'hinge'),
+                (n_hinges, 'Hinge mounting plates, 0 mm (full overlay)', 'one per hinge', 'hinge_plate'),
+                (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge mounting plates, 2 each', 'slide_screw_euro'),
+                (n_hinges * 2, 'Euro screws, 6.3 x 13 mm', 'hinge cups, 2 each (5 mm holes are drilled, Blum 45/9.5)', 'slide_screw_euro'),
+            ] if HINGES == 'blum' else [
+                (n_hinges, 'Concealed cup hinges, 35 mm cup, frameless full overlay, soft close, with clip-on plates '
+                 'and screws (Chibery 110 deg, 20-pack)', f'{n} door{"s" if n != 1 else ""}' + ' - the screws come with them', 'hinge_generic'),
+            ]),
         ]
     title = (f'{"Drawer fronts" if KIND == "drawer" else "Doors"} {STYLE} {fmt(WIDTH)}w - '
              + ', '.join(fmt(h) for h in HEIGHTS) + ' high')
