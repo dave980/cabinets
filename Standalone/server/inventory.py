@@ -807,13 +807,26 @@ def _job_labour(folder, sheets, cset):
                 drawers=sum(1 for n in names if re.search(r'(^|\s)D\d+ Bottom$', n)),
                 doors=sum(1 for n in names if 'Door' in n and not re.search(r'(^|\s)D\d+ Door', n)),
                 fronts=len({n for n in names if re.match(r'F\d+ ', n)}), carcass=True)
+    summ = os.path.join(folder, 'summary.txt')
+    standard = os.path.isfile(summ) and open(summ).read().startswith('Standard sheet')
+    if standard:                      # each standard flip file is run twice (two sides of each hand)
+        info['flips'] *= 2
     if ncs:
-        t = nt.estimate(ncs)
-        info.update(cut=t['cut'] + t['dwell'], tool_changes=t['tool_changes'], pauses=t['pauses'])
+        t = nt.estimate(ncs + ([f for f in ncs if os.path.basename(f).startswith('flip_')] if standard else []))
+        tc = t['tool_changes']
+        if not tc:                    # full-width files: one file per bit, the bit changed by hand between them
+            groups = {}
+            for f in ncs:
+                g = re.sub(r'_T\d+', '', os.path.basename(f))
+                groups[g] = groups.get(g, 0) + 1
+            tc = sum(n - 1 for n in groups.values())
+        info.update(cut=t['cut'] + t['dwell'], tool_changes=tc, pauses=t['pauses'])
     else:
         info.update(cut=None)
+    if standard:
+        info.update(carcass=False, drawers=0, doors=0, fronts=0, edge_holes=0)   # parts for the shelf: no assembly
     lb = cc.labour(info, c)
-    if not any(re.search(r'Side|Bottom$|Back', n) for n in names):
+    if info['carcass'] and not any(re.search(r'Side|Bottom$|Back', n) for n in names):
         lb['assembly'] -= c['asm_cabinet'] * c['labour_rate']
         lb['assembly_h'] -= c['asm_cabinet']
     n_cab = len(cabinets) if cabinets else 1

@@ -77,6 +77,7 @@ THIN_PLY = '1/4'               # drawer bottoms (1/4 ply or hardboard)
 BACK_PLY = '1/8'               # back panel: 1/8 hardboard in a groove (no fasteners); 1/2 or more is confirmat-screwed
 SYSTEM32 = True                # sides drilled on the 32 mm system: the same holes take slides, hinge plates and
                                # shelf pins, so every side of one height and depth is the same part
+GRID_START = 16.0             # mm from the top of the bottom panel to the lowest row of 32 mm holes
 HINGES = 'generic'            # 'generic' (Chibery: screws in the box) or 'blum' (Euro screws, 45/9.5 cup holes)
 BOTTOM_PLY = None              # drawer bottoms if not THIN_PLY (tool chest: 1/2)
 SLIDES = 'standard'            # 'standard' 100 lb (1/2" per side) or 'heavy' 200 lb (3/4" per side, 53 mm tall)
@@ -674,7 +675,8 @@ def run(_context: str):
     P('GridPitch', '32 mm', comment='32 mm system: hole spacing, up the side')
     P('GridHoleDia', '5 mm', comment='32 mm system holes: slides, hinge plates and shelf pins')
     P('GridHoleDepth', '12 mm')
-    P('GridFirstRow', 'BaseKickHeight + BasePlyThick + GridPitch / 2', comment='Lowest row of holes')
+    P('GridFirstRow', f'BaseKickHeight + BasePlyThick + {fmt(GRID_START)} mm',
+      comment='Lowest row of holes (set so the standard sheet layout clears the tile seams)')
     P('ShelfPinDia', '5 mm')
     P('ShelfPinDepth', '10 mm')
     P('ShelfPinSpacing', '32 mm', comment='Vertical spacing of shelf pin holes')

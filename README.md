@@ -261,6 +261,15 @@ identical, and so are right sides. Tool chests keep their own slide holes (`SYST
 Check before the first run: the slides' cabinet-member screw holes must line up with 37, 261 and 453 mm, and the
 hinge plates' holes must pass a 6.3 mm Euro screw.
 
+**Standard sheet** (web app, Batch tab; `cabinet_app.standard_sheet(width)`; `CabinetExport.standard_sheet`): one
+full-width sheet with 2 left and 2 right standard sides and 2 bottoms for a cabinet up to 24" wide (94 % of the sheet
+for 24"). The sides' back edges are the sheet's two long factory edges: they are not cut (the outline and any groove
+that runs out there stop 0.5 mm short of the fence, and at the far edge at the end of X travel). Hole H after tile 1
+goes through one bottom at X -300 for pin P1, after tile 2 through the other at X -914 for pin P2 (both Y -287, in the
+second spoilboard; see cnc-control-files `docs/second-spoilboard.md`). Wider cabinets: sides only, hole H in the gap.
+The face-down countersinks are two standard flip files, one per hand, each run twice. Full-width mode: tool changer off.
+Holes and countersinks may now sit 1.5 mm off a tile seam (drilled whole, in one tile); other details keep 10 mm.
+
 ### Stock and costing (web app, Stock tab)
 
 The stock list is `docs/hardware-inventory.md` in dave980/cnc-control-files, edited by the app through GitHub like

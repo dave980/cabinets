@@ -28,6 +28,7 @@ GAP = 19.1                  # mm between parts
 EDGE_MARGIN = 12.7          # mm from the sheet edges to a part's outline
 SEAMS = (813.0, 1626.0)     # sheet v of the tile seams
 SEAM_CLEAR = 10.0           # details at least this far from a seam
+HOLE_SEAM_CLEAR = 1.5       # a hole or countersink is drilled whole, in one tile: it only has to stay off the seam
 BAND_MIN = 60.0             # a straight pocket longer than this (a dado or rabbet) may cross a seam;
                             # only its ends must clear it, like a plain straight edge
 EDGE_RUNOUT = 3.0           # pockets that run out of a part's edge are drawn this far past it
@@ -110,15 +111,20 @@ class Part:
 # ---------------------------------------------------------------- transforms
 
 def _rot(x, y, w, h, rot):
-    """Part-local point to placed offset for rotation 0 or 90 (counter-clockwise
-    seen from above, in u/v terms)."""
+    """Part-local point to placed offset for rotation 0, 90, 180 or 270 (counter-clockwise
+    seen from above, in u/v terms). The general layout uses 0 and 90; the standard sheet
+    turns sides 180 and 270 to put their back edges on the factory edges."""
     if rot == 0:
         return x, y
-    return h - y, x
+    if rot == 90:
+        return h - y, x
+    if rot == 180:
+        return w - x, h - y
+    return y, w - x
 
 
 def _size(p, rot):
-    return (p.w, p.h) if rot == 0 else (p.h, p.w)
+    return (p.w, p.h) if rot in (0, 180) else (p.h, p.w)
 
 
 class Placement:
@@ -148,24 +154,24 @@ def _details_v(part, rot, v0):
         pts = [_rot(x0, y0, part.w, part.h, rot), _rot(x1, y1, part.w, part.h, rot)]
         a, b = v0 + min(p[1] for p in pts), v0 + max(p[1] for p in pts)
         if f.is_band() and b - a > BAND_MIN:
-            out += [(a, a), (b, b)]          # long straight dado/rabbet: only the ends count
+            out += [(a, a, SEAM_CLEAR), (b, b, SEAM_CLEAR)]   # long straight dado/rabbet: only the ends count
         else:
-            out.append((a, b))
+            out.append((a, b, HOLE_SEAM_CLEAR if f.kind in ('hole', 'csk') else SEAM_CLEAR))
     n = len(part.outline)
     for i, (x, y, bulge) in enumerate(part.outline):
         a = v0 + _rot(x, y, part.w, part.h, rot)[1]
-        out.append((a, a))
+        out.append((a, a, SEAM_CLEAR))
         if abs(bulge) > 1e-9:
             x2, y2, _ = part.outline[(i + 1) % n]
             b = v0 + _rot(x2, y2, part.w, part.h, rot)[1]
-            out.append((min(a, b) - 1, max(a, b) + 1))
+            out.append((min(a, b) - 1, max(a, b) + 1, SEAM_CLEAR))
     return out
 
 
 def seam_ok(part, rot, v0):
     for s in SEAMS:
-        for a, b in _details_v(part, rot, v0):
-            if not (b < s - SEAM_CLEAR or a > s + SEAM_CLEAR):
+        for a, b, clear in _details_v(part, rot, v0):
+            if not (b < s - clear or a > s + clear):
                 return False
     return True
 

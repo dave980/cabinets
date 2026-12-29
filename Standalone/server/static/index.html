@@ -99,6 +99,11 @@ a{color:var(--acc)}
     <label class="f"><span>Measured thickness<small>nominal=measured mm, comma separated, e.g. 19.0=18.4</small></span><input type="text" id="g_th" placeholder="19.0=18.4"></label>
     <div class="row" style="margin-top:10px"><button class="btn" id="exp">Export ticked cabinets</button><span id="ebusy" class="mute"></span></div>
   </div>
+  <div class="card"><h2>Standard sheet</h2>
+    <div class="mute">One full-width sheet: 2 left and 2 right standard base sides (back edges on the factory edges, not cut) and 2 bottoms. Every standard base side is the same part, so cut these ahead and keep them on the shelf. Uses pins P1 and P2 on the second spoilboard.</div>
+    <label class="f"><span>Bottoms for cabinets this wide<small>inches</small></span><input type="text" id="std_w" inputmode="decimal" value="24" style="width:30%"></label>
+    <div class="row" style="margin-top:8px"><button class="btn sec" id="stdexp">Make the standard sheet</button><span id="stdbusy" class="mute"></span></div>
+  </div>
 </section>
 
 <section id="files">
@@ -249,6 +254,9 @@ $('#exp').onclick=async()=>{const ids=[...document.querySelectorAll('.bk:checked
   const th={};for(const p of $('#g_th').value.split(',')){const m=p.split('=');if(m.length==2&&!isNaN(+m[0])&&!isNaN(+m[1]))th[m[0].trim()]=+m[1]}
   const body={ids,mode:$('#mode').value,gcode:$('#g_on').checked?{heightmap:$('#g_hm').checked,csk:$('#g_csk').checked,hx:+$('#g_hx').value,tabs:$('#g_tabs').value,thick:th}:null};
   $('#exp').disabled=true;$('#ebusy').textContent='Laying out sheets...';try{const r=await api('/api/export',body);toast('Exported to '+r.folder);show('files')}catch(e){toast(e.message,8000)}$('#exp').disabled=false;$('#ebusy').textContent=''};
+$('#stdexp').onclick=async()=>{const w=+$('#std_w').value;if(!(w>=12&&w<=48))return toast('Width 12 to 48 inches');
+  const th={};for(const p of $('#g_th').value.split(',')){const m=p.split('=');if(m.length==2&&!isNaN(+m[0])&&!isNaN(+m[1]))th[m[0].trim()]=+m[1]}
+  $('#stdexp').disabled=true;$('#stdbusy').textContent='Laying out...';try{const r=await api('/api/standard_sheet',{width:w,gcode:{heightmap:$('#g_hm').checked,csk:$('#g_csk').checked,tabs:$('#g_tabs').value,thick:th}});toast('Standard sheet in '+r.folder);show('files')}catch(e){toast(e.message,9000)}$('#stdexp').disabled=false;$('#stdbusy').textContent=''};
 async function loadFiles(){const L=$('#flist');L.innerHTML='<div class="mute">Loading...</div>';const ex=await api('/api/exports');L.innerHTML='';if(!ex.length)L.append(el('div',{className:'card mute',textContent:'No exports yet.'}));
   for(const x of ex){const q=encodeURIComponent(x.folder);const c=el('div',{className:'card'},el('h2',{textContent:x.folder}));
     const row=el('div',{className:'row frow'},el('a',{className:'btn sec',href:'/exports/'+q+'.zip',textContent:'Download'}));

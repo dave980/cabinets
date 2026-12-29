@@ -283,3 +283,17 @@ if __name__ == '__main__':
     print('\nOverlapping parts:', ', '.join(f'{x} / {y}' for x, y, _ in bad) if bad else 'none')
     folder, msg = export([b])
     print('\n' + msg + f'\nFiles in: {folder}')
+
+
+def standard_sheet(width=24, out_dir=None, gcode=None):
+    """The standard full-width sheet: 2 left and 2 right standard base sides (factory back edges) and
+    2 bottoms for a cabinet `width` inches wide. Returns (folder, summary)."""
+    import datetime
+    f = front()
+    v = dict(f.DEFAULTS, type='base', width=width, sections='door', top=False, support='kick plate',
+             job=f'Standard sheet {width:g} in')
+    b = build(v)
+    parts = {p.name: p for p in b.parts if p.name in ('Left Side', 'Right Side', 'Bottom')}
+    out_dir = out_dir or os.path.join(os.path.expanduser('~'), 'Documents', 'Cabinet CNC',
+                                      f'Standard sheet {width:g} in {datetime.datetime.now():%Y-%m-%d %H%M}')
+    return exporter().standard_sheet(parts, out_dir, gcode)

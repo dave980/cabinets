@@ -335,6 +335,18 @@ class Handler(BaseHTTPRequestHandler):
                 _own(folder)
                 name = os.path.basename(folder)
                 return self._send(200, {'folder': name, 'summary': msg, 'files': sorted(os.listdir(folder))})
+            if p == '/api/standard_sheet':
+                import datetime
+                g = d.get('gcode') or {}
+                g = dict(heightmap=g.get('heightmap', True), csk=g.get('csk', True), tabs=g.get('tabs', 'small'),
+                         thick={round(float(a), 1): float(v) for a, v in (g.get('thick') or {}).items()})
+                w = float(d.get('width', 24))
+                out = os.path.join(EXPORTS, f'Standard sheet {w:g} in {datetime.datetime.now():%Y-%m-%d %H%M}')
+                with LOCK:
+                    folder, msg = A.standard_sheet(w, out, g)
+                _own(folder)
+                return self._send(200, {'folder': os.path.basename(folder), 'summary': msg,
+                                        'files': sorted(os.listdir(folder))})
             if p == '/api/storage':
                 return self._send(200, INV.storage_change(d))
             if p == '/api/bitspecs':

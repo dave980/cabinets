@@ -571,3 +571,175 @@ def run(_context: str):
     if PROMPT:
         ui.messageBox(msg + (f'\n\nFiles in:\n{folder}' if folder else ''), TITLE)
     return msg
+
+
+# ---------------------------------------------------------------- the standard sheet
+STD_PINS = (-300.0, -914.0)   # machine X of the two pins (Y -287): tile 2 goes on the first, tile 3 on the second
+
+
+def standard_sheet(parts, out_dir, gcode=None, sheet_w=FULL_WIDTH, sheet_l=SHEET_LENGTH):
+    """The standard full-width sheet: two left and two right sides with their back edges on the two long
+    factory edges (not cut), and two bottoms. Hole H for each slide goes through a bottom, where a
+    10 mm hole does no harm, so tile 2 uses the pin at X -300 and tile 3 the pin at X -914.
+    parts: {'Left Side', 'Right Side', 'Bottom'} Part objects of one standard cabinet.
+    Returns (folder, summary text)."""
+    import copy
+    os.makedirs(out_dir, exist_ok=True)
+    left, right, bottom = parts['Left Side'], parts['Right Side'], parts['Bottom']
+    G, E, GAP = L.Placement, L.EDGE_MARGIN, L.GAP
+    hv = [L.H_V[0], L.H_V[1]]                       # sheet v of hole H after tiles 1 and 2
+    pin_u = [-x for x in STD_PINS]
+
+    # which turn puts each side's back edge (local x = w for the left side, y = h for the right) where
+    def back_u(part, rot):
+        pl = G(part, 0, 0.0, 0.0, rot)
+        if part is left:
+            return pl.to_sheet(part.w, part.h / 2)[0]
+        return pl.to_sheet(part.w / 2, part.h)[0]
+    def rot_for(part, at_fence):
+        for rot in (0, 90, 180, 270):
+            w, h = L._size(part, rot)
+            if h < w:
+                continue                               # grain: the side's height runs along the sheet
+            bu = back_u(part, rot)
+            if (at_fence and bu < 1) or (not at_fence and bu > w - 1):
+                return rot
+        raise ValueError('cannot turn the side to put its back edge on the factory edge')
+
+    cols = {'A': [], 'B': []}                          # A: back edges on the fence, B: on the far edge
+    for col, at_fence in (('A', True), ('B', False)):
+        for part in (left, right):
+            rot = rot_for(part, at_fence)
+            w, h = L._size(part, rot)
+            cols[col].append((copy.copy(part), rot, 0.0 if at_fence else sheet_w - w))
+    col_room = sheet_w / 2 - GAP / 2 - E          # a bottom must fit across half the sheet
+    brot = min((0, 90), key=lambda r: L._size(bottom, r)[0])
+    bw, bh = L._size(bottom, brot)
+    with_bottoms = bw <= col_room
+    # rows: column A side, bottom, side (its bottom takes hole H after tile 1);
+    #       column B side, side, bottom (its bottom takes hole H after tile 2).
+    # Bottoms too wide for half the sheet: sides only, with hole H in the gap between two sides.
+    if with_bottoms:
+        plan = {'A': [cols['A'][0], 'bottom', cols['A'][1]], 'B': [cols['B'][0], cols['B'][1], 'bottom']}
+    else:
+        plan = {'A': [cols['A'][0], cols['A'][1]], 'B': [cols['B'][0], cols['B'][1]]}
+
+    def size(item):
+        return (bw, bh) if item == 'bottom' else L._size(item[0], item[1])
+
+    def search(col):
+        """v of each item in the column: details clear of the tile seams, hole H inside the bottom."""
+        items = plan[col]
+        h_need = hv[0] if col == 'A' else hv[1]
+        best = None
+        def rec(i, v, acc):
+            nonlocal best
+            if best is not None:
+                return
+            if i == len(items):
+                best = list(acc)
+                return
+            it = items[i]
+            w, h = size(it)
+            for k in range(0, 1200 if not with_bottoms else 120):
+                vv = v + k * 0.5
+                if vv + h > sheet_l - E + 1e-6:
+                    break
+                if it == 'bottom':
+                    if not (vv + 30 <= h_need <= vv + h - 30):
+                        continue
+                    ok = L.seam_ok(bottom, brot, vv)
+                else:
+                    ok = L.seam_ok(it[0], it[1], vv)
+                    if not with_bottoms and vv - 25 < h_need < vv + h + 25:
+                        ok = False                     # hole H must land in the gap, clear of the side
+                if ok:
+                    rec(i + 1, vv + h + GAP, acc + [vv])
+                    if best is not None:
+                        return
+        rec(0, E, [])
+        if best is None:
+            raise ValueError(f'column {col}: no spot clear of the tile seams')
+        return best
+
+    placements, rows = [], []
+    for col in ('A', 'B'):
+        vs = search(col)
+        for it, v in zip(plan[col], vs):
+            if it == 'bottom':
+                p = copy.copy(bottom)
+                u = E if col == 'A' else sheet_w - E - bw
+                placements.append(G(p, 0, u, v, brot))
+            else:
+                part, rot, u = it
+                placements.append(G(part, 0, u, v, rot))
+    for i, q in enumerate(placements):
+        q.part.name = f'{"AB"[i // 3]}{i % 3 + 1} {q.part.name}'
+    # checks: no overlaps (gap), hole H well inside the bottoms
+    for i, a in enumerate(placements):
+        for b in placements[i + 1:]:
+            if L._overlap(a.rect(), b.rect(), GAP - 0.01):
+                raise ValueError(f'{a.part.name} and {b.part.name} are closer than {GAP} mm')
+    for k, (u, v) in enumerate(zip(pin_u, hv)):
+        r = (u - 25, v - 25, u + 25, v + 25)
+        inside = [q for q in placements if q.rect()[0] + 30 <= u <= q.rect()[2] - 30
+                  and q.rect()[1] + 30 <= v <= q.rect()[3] - 30 and 'Bottom' in q.part.name]
+        touching = [q for q in placements if L._overlap(r, q.rect())]
+        if not inside and touching:
+            raise ValueError(f'hole H {k + 1} at u {u:.0f}, v {v:.0f} would go through {touching[0].part.name}')
+    fn = 'standard_sheet.dxf'
+    L.write_sheet(os.path.join(out_dir, fn), placements, sheet_w, sheet_l)
+    files, gc_results = [fn], []
+    if gcode is not None:
+        Gc = _gc()
+        thick = (gcode.get('thick') or {}).get(round(left.thick, 1)) or left.thick
+        ops = Gc.sheet_ops(placements, thick, getattr(left, 'material', 'plywood'), 'up',
+                           gcode.get('tabs', 'small'), lambda x, y: all(abs(-y - s) > 25 for s in L.SEAMS),
+                           gcode.get('csk', True))
+        r = max(t['dia'] for t in Gc.TOOLS.values() if t['dia'] < 10) / 2
+        for op in ops:                       # the factory edges are not cut: keep off the fence, inside travel
+            if op.runs:                      # (outlines, and grooves that run out at the back edge)
+                op.runs = Gc.clip_runs(op.runs, -1220.0, -(r + 0.5))
+        w = _gc_writer(Gc, dict(gcode, hx=STD_PINS), thick)
+        gc_results += Gc.write_files(ops, out_dir, 'standard_sheet', thick, getattr(left, 'material', 'plywood'),
+                                     'full', w, 'STANDARD SHEET',
+                                     sheet_note='FULL WIDTH - FACTORY EDGES ON FENCE AND FAR SIDE')
+        for part in (left, right):           # face-down work: one standard flip file for each hand
+            if part.down:
+                gc_results += _gcode_flip(gcode, part, 0, getattr(part, 'material', 'plywood'), 'full', out_dir,
+                                          f'flip_standard_{_safe(part.name)}')
+    used = sum(q.part.w * q.part.h for q in placements) / (sheet_w * sheet_l)
+    lines = [f'Standard sheet - {len(placements)} parts on one full-width sheet ({sheet_w:.0f} x {sheet_l:.0f} mm), '
+             f'{used:.0%} of it used',
+             f'{datetime.datetime.now():%Y-%m-%d %H:%M}', '',
+             'Full-width mode: tool changer off, one file per bit per tile.',
+             'Factory edges: the sides\' back edges are the sheet\'s two long edges and are not cut. Use a sheet',
+             'with clean, straight long edges, square at the rear corner; check it is 1219 mm (48") wide.',
+             f'Hole H after tile 1 is for the pin P1 at X {STD_PINS[0]:.0f}, Y -287; after tile 2 for P2 at '
+             f'X {STD_PINS[1]:.0f}, Y -287.',
+             ('Both go through the two bottoms, where a 10 mm hole does no harm.' if with_bottoms else
+              'Sides only: these bottoms are too big for half the sheet (bottoms fit cabinets up to 24" wide), '
+              'so hole H goes in the waste between the sides.'), '',
+             f'{left.thick:.1f} mm {getattr(left, "material", "plywood")}: {len(placements)} parts on 1 sheet(s), '
+             f'{used:.0%} of the sheet area used', '', 'Parts:']
+    with open(os.path.join(out_dir, 'cutlist.csv'), 'w', newline='') as f:
+        wr = csv.writer(f)
+        wr.writerow(['Part', 'Thickness mm', 'Width mm', 'Length mm', 'Sheet', 'Sheet thickness',
+                     'X (right edge of part box)', 'Y (rear edge of part box)', 'Rotated', 'Features on sheet run',
+                     'Features face down', 'Flip file', 'Edge holes by hand'])
+        for q in placements:
+            p = q.part
+            flip = f'flip_standard_{_safe(p.name.split(" ", 1)[1])}' if p.down else ''
+            wr.writerow([p.name, f'{p.thick:.1f}', f'{p.w:.1f}', f'{p.h:.1f}', 1, f'{left.thick:.1f}',
+                         f'{-q.u:.1f}', f'{-q.v:.1f}', q.rot, len(p.up), len(p.down), flip, p.pilots])
+    for q in placements:
+        w, h = q.size()
+        lines.append(f'  {q.part.name}: {q.part.w:.0f} x {q.part.h:.0f} mm at u {q.u:.0f}, v {q.v:.0f}, turned {q.rot}')
+    if gcode is not None:
+        bad = [(os.path.basename(p), pr) for p, pr in gc_results if pr]
+        lines += ['', f'G-code: {len(gc_results)} files.'] + [f'  {os.path.basename(p)}' for p, _ in gc_results]
+        lines += (['G-CODE PROBLEMS - do not run these until fixed:'] + [f'  {n}: {"; ".join(pr[:3])}' for n, pr in bad]
+                  if bad else ['Every file passed the FluidNC rules and the travel check.'])
+    with open(os.path.join(out_dir, 'summary.txt'), 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    return out_dir, '\n'.join(lines)

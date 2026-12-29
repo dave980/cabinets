@@ -258,6 +258,8 @@ def _build(v):
         raise ValueError('\n'.join(bad))
     plies = dict(PLY=v['ply'], BOX_PLY=v['box_ply'], THIN_PLY=v['thin_ply'],
                  BACK_PLY=v.get('back_ply', '1/8'), MATERIAL=v['material'])
+    if 'grid_start' in v:              # testing other 32 mm grid starts
+        plies['GRID_START'] = float(v['grid_start'])
     if t == 'base':
         m = load('BaseCabinetBuilder')
         m.SECTIONS, m.SHELF = v['sections'], v['shelf']

@@ -169,6 +169,36 @@ class Op:
         self.tool, self.label, self.runs = tool, label, runs
 
 
+def clip_runs(runs, xmin, xmax):
+    """Runs cut back to xmin <= x <= xmax (work X): the standard sheet's factory edges are not cut,
+    so the outline path stops at the fence side and at the far edge of the machine's travel."""
+    out = []
+    for run in runs:
+        cur = []
+        pts = run.pts
+        def inside(p):
+            return xmin - 1e-9 <= p[0] <= xmax + 1e-9
+        for i, p in enumerate(pts):
+            if i:
+                q = pts[i - 1]
+                if inside(q) != inside(p):                   # crossing: add the boundary point
+                    xb = xmax if (q[0] > xmax or p[0] > xmax) else xmin
+                    t = (xb - q[0]) / (p[0] - q[0])
+                    b = (xb, q[1] + (p[1] - q[1]) * t, q[2] + (p[2] - q[2]) * t)
+                    if inside(p):
+                        cur = [b]
+                    else:
+                        cur.append(b)
+                        if len(cur) > 1:
+                            out.append(Run(cur, run.retract))
+                        cur = []
+            if inside(p):
+                cur.append(p)
+        if len(cur) > 1:
+            out.append(Run(cur, run.retract))
+    return out
+
+
 def depths(total, doc):
     n = max(1, math.ceil(total / doc - 1e-9))
     return [total * k / n for k in range(1, n + 1)]
@@ -578,9 +608,14 @@ class Writer:
                 state['pos'] = cur
                 state['moves'] = state.get('moves', 0) + 1
 
-    def hole_h(self, out):
+    def pin_x(self, k):
+        """Machine X of the pin the sheet goes on for the slide after tile k (0 = after tile 1).
+        hx is one X for every slide, or one per slide (the standard sheet uses two pins)."""
+        return self.hx[min(k, len(self.hx) - 1)] if isinstance(self.hx, (tuple, list)) else self.hx
+
+    def hole_h(self, out, k=0):
         """Hole H for the next slide, with T1: helix, programmed 10.45, sheet + 1.5 deep."""
-        xm, ym = self.hx, H_Y
+        xm, ym = self.pin_x(k), H_Y
         x, y = xm, ym - YOFF
         top = self.top(xm, ym)
         r = (H_PROG - TOOLS[1]['dia']) / 2
@@ -649,7 +684,8 @@ def write_files(ops, out_dir, stem, thick, material, mode, writer, label, single
             head.append(_comment('TILE 1 - END STOP IN - SHEET ON STOP AND FENCE'))
         else:
             head += [_comment(f'END STOP OUT - SLIDE SHEET {PITCH:.0f} MM TO REAR'),
-                     _comment('TIGHT TO FENCE - CLAMP - PIN THROUGH H')]
+                     _comment('TIGHT TO FENCE - CLAMP - PIN THROUGH H'),
+                     _comment('PIN HOLE AT MACHINE X%s Y-287' % fmt(writer.pin_x(k - 1)))]
         return head + [_comment(e) for e in extra]
 
     for k in range(last + 1):
@@ -723,8 +759,8 @@ def write_files(ops, out_dir, stem, thick, material, mode, writer, label, single
                     and (mode == 'rip' or tools == [out_tool])):
                 if mode == 'rip' and loaded not in (1, 4):
                     body += [_comment('TOOL CHANGE TO T1 FOR HOLE H'), 'M6 T1',
-                             'G0 X%s Y%s' % (fmt(writer.hx), fmt(H_Y - YOFF)), f'M3 S{RPM}', 'G4 P3']
-                writer.hole_h(body)
+                             'G0 X%s Y%s' % (fmt(writer.pin_x(k)), fmt(H_Y - YOFF)), f'M3 S{RPM}', 'G4 P3']
+                writer.hole_h(body, k)
             body += ['G53 G0 Z0', 'M5', 'M30', '']
             if len(body) <= 4:
                 continue
