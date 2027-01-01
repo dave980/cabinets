@@ -36,7 +36,7 @@ TYPES = [
 CORNERS = ('blind', 'l', 'diagonal')
 CABINETS = ('base', 'chest', 'sink', 'upper') + CORNERS
 
-CHEST_LAYOUT = {'standard': '3, 3, 3, 4, 4, 5, 6.5', 'heavy': '3.5, 3.5, 4, 4, 5.5, 8'}
+CHEST_LAYOUT = {'standard': '3, 3, 3, 4, 4, 5, 6.5', 'vevor': '3, 3, 3, 4, 4, 5, 6.5', 'heavy': '3.5, 3.5, 4, 4, 5.5, 8'}
 
 
 def standard_sizes(t, kind='base', top=True):
@@ -76,8 +76,8 @@ FIELDS = [
     ('sections', 'Sections, top to bottom', 'text', ('base',),
      'Comma separated. A number is a drawer opening in inches, "door" is a door section.\n'
      '5, 6, 8, 10 = four drawers.  6, door = a drawer over doors.  door = all doors.'),
-    ('slides', 'Drawer slides', ['standard', 'heavy'], ('chest',),
-     'standard = your FCOUMY 100 lb soft-close slides, 7 drawers.  heavy = 200 lb, 3/4" a side, 6 drawers.'),
+    ('slides', 'Drawer slides', ['standard', 'vevor', 'heavy'], ('base', 'chest'),
+     'standard = FCOUMY 100 lb.  vevor = VEVOR 100 lb (4605S2.500).  heavy = 200 lb, 3/4" a side, tool chests only.'),
     ('openings', 'Drawer openings, top to bottom', 'text', ('chest',),
      'Inches, comma separated. Scaled to fill the drawer zone if they do not add up.'),
     ('front_kind', 'Doors or drawer fronts', ['drawer', 'door'], ('fronts',), ''),
@@ -168,6 +168,8 @@ def problems(v):
             secs = []
         if not secs or any(n is not None and n <= 0 for _, n in secs):
             out.append('Sections: use numbers and "door", e.g. 6, 6, door.')
+        if v.get('slides') == 'heavy':
+            out.append('Heavy slides are for tool chests: pick standard or vevor here.')
     if t == 'chest':
         try:
             if not numbers(v['openings']) or min(numbers(v['openings'])) <= 0:
@@ -263,6 +265,7 @@ def _build(v):
     if t == 'base':
         m = load('BaseCabinetBuilder')
         m.SECTIONS, m.SHELF = v['sections'], v['shelf']
+        m.SLIDES = v.get('slides') or 'standard'
         m.WIDTH, m.HEIGHT, m.DEPTH, m.TOP, m.BACK = v['width'], v['height'], v['depth'], v['top'], v['back']
         m.HINGE_SIDE = v['hinge']
     elif t == 'chest':

@@ -80,14 +80,20 @@ SYSTEM32 = True                # sides drilled on the 32 mm system: the same hol
 GRID_START = 16.0             # mm from the top of the bottom panel to the lowest row of 32 mm holes
 HINGES = 'generic'            # 'generic' (Chibery: screws in the box) or 'blum' (Euro screws, 45/9.5 cup holes)
 BOTTOM_PLY = None              # drawer bottoms if not THIN_PLY (tool chest: 1/2)
-SLIDES = 'standard'            # 'standard' 100 lb (1/2" per side) or 'heavy' 200 lb (3/4" per side, 53 mm tall)
+SLIDES = 'standard'            # 'standard' (FCOUMY 100 lb), 'vevor' (VEVOR 4605S2.500, 100 lb) or 'heavy' 200 lb (3/4" per side, 53 mm tall)
 BOX_TOP_CLEAR = 1.0            # inches, drawer box top to the opening above
 BOX_BOTTOM_CLEAR = 0.5         # inches, opening bottom to drawer box bottom
 BOTTOM_UP = 0.5                # inches, drawer box lower edge to the bottom groove (tool chest: 1/4)
+# carcass / drawer: screw holes, mm from the front end of the cabinet member / drawer member.
+# FCOUMY: measured on the slides. VEVOR: the maker's hole chart, 500 mm row (A 64, B 224, C 320, E 192, F 384).
+FCOUMY_HOLES = dict(carcass=(35, 260, 440), drawer=(27, 230, 395))
 SLIDE_SPECS = {
-    'standard': dict(width='0.5 in', height='45 mm', key='slide_pair', screw='slide_screw',
+    'vevor': dict(width='0.5 in', height='45 mm', key='slide_pair_vevor', screw='slide_screw',
+                  name='VEVOR drawer slides, side mount, full extension, 100 lb',
+                  carcass=(35, 259, 355), drawer=(48, 240, 432)),
+    'standard': dict(width='0.5 in', height='45 mm', key='slide_pair', screw='slide_screw', **FCOUMY_HOLES,
                      name='Drawer slides, side mount, full extension, 100 lb'),
-    'heavy': dict(width='0.75 in', height='2.09 in', key='slide_pair_heavy', screw='slide_screw_heavy',
+    'heavy': dict(width='0.75 in', height='2.09 in', key='slide_pair_heavy', screw='slide_screw_heavy', **FCOUMY_HOLES,
                   name='Heavy-duty drawer slides, side mount, full extension, 200 lb'),
 }
 DADO = True                    # sit the bottom in a dado in each side
@@ -630,15 +636,13 @@ def run(_context: str):
       comment='Inside depth: front face of the back panel (or of the rear rails)')
     P('DrawerSlideWidth', SLIDE_SPECS[SLIDES]['width'], comment=f'Clearance per side for the {SLIDES} slides')
     P('DrawerSlideSetback', '0 in', comment='Slide front back from carcass front')
-    # measured on Dave's black FCOUMY 20" slides (mm from the front end of each member):
-    # cabinet member 7, 35, 100, 195, 260, 440; drawer member 27, 37, 53, 220, 230, 245, 395
-    # (round holes on the drawer member: 27, 230, 395)
-    P('DrawerSlideCarcassHole1', '35 mm', comment='Carcass front edge to slide screw hole')
-    P('DrawerSlideCarcassHole2', '260 mm')
-    P('DrawerSlideCarcassHole3', '440 mm')
-    P('DrawerSlideDrawerHole1', '27 mm', comment='Drawer box front to slide screw hole')
-    P('DrawerSlideDrawerHole2', '230 mm')
-    P('DrawerSlideDrawerHole3', '395 mm')
+    # all measured on Dave's black FCOUMY 20" slides: cabinet member 7, 35, 100, 195, 260, 440;
+    # drawer member 27, 37, 53, 220, 230, 245, 395 (round holes 27, 230, 395)
+    P('SlideBack', '2 mm' if SYSTEM32 else '0 mm', comment='Slide front end behind the front edge: puts its '
+      '35 mm hole on the 37 mm column of the 32 mm system. The drawer half moves back the same, so the drawer still closes')
+    for k, (c_mm, d_mm) in enumerate(zip(SLIDE_SPECS[SLIDES]['carcass'], SLIDE_SPECS[SLIDES]['drawer']), 1):
+        P(f'DrawerSlideCarcassHole{k}', f'{c_mm} mm + SlideBack', comment='Carcass front edge to slide screw hole')
+        P(f'DrawerSlideDrawerHole{k}', f'{d_mm} mm + SlideBack', comment='Drawer box front to slide screw hole')
     P('SlidePilotDia', '5 mm', comment='Slide screw holes in the box sides: 5 mm for Euro screws')
     P('SlidePilotDepth', '0.375 in')
     mel = MATERIAL in ('melamine', 'mdf')          # slides go on with Euro screws
@@ -917,7 +921,8 @@ def run(_context: str):
     # ---------- 32 mm system holes: the same in every side of this height and depth ----------
     if SYSTEM32:
         cols = []
-        for c in ('37 mm', '261 mm', '453 mm'):        # front (plates, pins, slides), middle and rear (slides, pins)
+        # 37: hinge plates, pins, slides; 261: slides; 357: VEVOR slides; 442: FCOUMY slides, pins
+        for c in ('37 mm', '261 mm', '357 mm', '442 mm'):
             if b.ev(c) < b.ev('BackFront') - b.ev('GridHoleDia'):
                 cols.append(c)
         grid = [(c, f'{fmt(z)} cm') for c in cols for z in grid_rows()]

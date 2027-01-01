@@ -38,6 +38,7 @@ WIDTH = 24             # inches; 30 or 36 give wider tool drawers
 SLIDES = 'standard'    # 'standard' (100 lb) or 'heavy' (200 lb)
 LAYOUT = {             # drawer openings top to bottom, inches; they fill the drawer zone in proportion
     'standard': '3, 3, 3, 4, 4, 5, 6.5',
+    'vevor': '3, 3, 3, 4, 4, 5, 6.5',
     'heavy': '3.5, 3.5, 4, 4, 5.5, 8',
 }
 SECTIONS = None        # None = LAYOUT for the slide type
