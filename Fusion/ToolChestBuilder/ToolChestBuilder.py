@@ -35,7 +35,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # defaults (and what the prompts suggest)
 WIDTH = 24             # inches; 30 or 36 give wider tool drawers
-SLIDES = 'standard'    # 'standard' (100 lb) or 'heavy' (200 lb)
+SLIDES = 'vevor'       # 'vevor' (100 lb, stocked), 'standard' (FCOUMY 100 lb) or 'heavy' (200 lb)
 LAYOUT = {             # drawer openings top to bottom, inches; they fill the drawer zone in proportion
     'standard': '3, 3, 3, 4, 4, 5, 6.5',
     'vevor': '3, 3, 3, 4, 4, 5, 6.5',
@@ -107,7 +107,7 @@ def ask(ui):
                    'No = the same 100 lb slides as the other cabinets, 7 drawers.')
     if heavy is None:
         return False
-    slides = 'heavy' if heavy else 'standard'
+    slides = 'heavy' if heavy else 'vevor'
     v, cancelled = ui.inputBox('Drawer openings, TOP to BOTTOM, in inches, comma separated.\n\n'
                                'They are scaled to fill the cabinet if they don\'t add up to its drawer '
                                'zone (28 1/2" at the standard 36" height).', TITLE, LAYOUT[slides])

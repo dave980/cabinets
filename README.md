@@ -259,7 +259,8 @@ all go in those holes, so the builder puts each drawer slide on the row nearest 
 shortening the box a little within its clearances) and each hinge plate between two rows. Left sides are all
 identical, and so are right sides. Tool chests keep their own slide holes (`SYSTEM32 = False`: many shallow drawers).
 The slides sit 2 mm back from the front edge. FCOUMY slides (`standard`) use 37, 261 and 442; VEVOR 4605S2.500
-(`vevor`) use 37, 261 and 357. The drawer-half holes in the box sides differ, so pick the slide before building.
+(`vevor`) use 37, 261 and 357. The drawer-half holes in the box sides differ, so pick the slide before building; `vevor` is the
+default and the stocked slide (2027-01-01).
 Check before the first run that a 6.3 mm Euro screw passes through the holes in both slide halves and the hinge plates.
 
 **Standard sheet** (web app, Batch tab; `cabinet_app.standard_sheet(width)`; `CabinetExport.standard_sheet`): one

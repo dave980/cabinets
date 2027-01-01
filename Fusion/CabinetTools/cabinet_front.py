@@ -60,7 +60,7 @@ def standard_sizes(t, kind='base', top=True):
 
 
 DEFAULTS = dict(
-    job='', type='base', corner_kind='base', sections='5, 6, 8, 10', slides='standard',
+    job='', type='base', corner_kind='base', sections='5, 6, 8, 10', slides='vevor',
     openings=CHEST_LAYOUT['standard'], heights='4.825, 5.815, 7.795, 9.775', front_kind='drawer',
     front_style='shaker', hinge='left', blind_side='left', inside='shelves', top=False, back=True,
     shelf=True, support='kick plate', material='plywood', ply='3/4', box_ply='1/2', thin_ply='1/4', back_ply='1/8', bottom_ply='1/2',
@@ -76,8 +76,8 @@ FIELDS = [
     ('sections', 'Sections, top to bottom', 'text', ('base',),
      'Comma separated. A number is a drawer opening in inches, "door" is a door section.\n'
      '5, 6, 8, 10 = four drawers.  6, door = a drawer over doors.  door = all doors.'),
-    ('slides', 'Drawer slides', ['standard', 'vevor', 'heavy'], ('base', 'chest'),
-     'standard = FCOUMY 100 lb.  vevor = VEVOR 100 lb (4605S2.500).  heavy = 200 lb, 3/4" a side, tool chests only.'),
+    ('slides', 'Drawer slides', ['vevor', 'standard', 'heavy'], ('base', 'chest'),
+     'vevor = VEVOR 100 lb (4605S2.500), the stocked slide.  standard = FCOUMY 100 lb, using up what is left.  heavy = 200 lb, 3/4" a side, tool chests only.'),
     ('openings', 'Drawer openings, top to bottom', 'text', ('chest',),
      'Inches, comma separated. Scaled to fill the drawer zone if they do not add up.'),
     ('front_kind', 'Doors or drawer fronts', ['drawer', 'door'], ('fronts',), ''),
@@ -265,7 +265,7 @@ def _build(v):
     if t == 'base':
         m = load('BaseCabinetBuilder')
         m.SECTIONS, m.SHELF = v['sections'], v['shelf']
-        m.SLIDES = v.get('slides') or 'standard'
+        m.SLIDES = v.get('slides') or 'vevor'
         m.WIDTH, m.HEIGHT, m.DEPTH, m.TOP, m.BACK = v['width'], v['height'], v['depth'], v['top'], v['back']
         m.HINGE_SIDE = v['hinge']
     elif t == 'chest':
