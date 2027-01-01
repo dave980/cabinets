@@ -85,7 +85,8 @@ BOX_TOP_CLEAR = 1.0            # inches, drawer box top to the opening above
 BOX_BOTTOM_CLEAR = 0.5         # inches, opening bottom to drawer box bottom
 BOTTOM_UP = 0.5                # inches, drawer box lower edge to the bottom groove (tool chest: 1/4)
 # carcass / drawer: screw holes, mm from the front end of the cabinet member / drawer member.
-# FCOUMY: measured on the slides. VEVOR: the maker's hole chart, 500 mm row (A 64, B 224, C 320, E 192, F 384).
+# FCOUMY: measured on the slides. VEVOR: the maker's hole chart, 500 mm row (A 64, B 224, C 320, E 192, F 384),
+# confirmed with a tape on Dave's slides 2027-01-01 (drawer member: the upright slots, for height adjustment).
 FCOUMY_HOLES = dict(carcass=(35, 260, 440), drawer=(27, 230, 395))
 SLIDE_SPECS = {
     'vevor': dict(width='0.5 in', height='45 mm', key='slide_pair_vevor', screw='slide_screw',
@@ -643,7 +644,8 @@ def run(_context: str):
     for k, (c_mm, d_mm) in enumerate(zip(SLIDE_SPECS[SLIDES]['carcass'], SLIDE_SPECS[SLIDES]['drawer']), 1):
         P(f'DrawerSlideCarcassHole{k}', f'{c_mm} mm + SlideBack', comment='Carcass front edge to slide screw hole')
         P(f'DrawerSlideDrawerHole{k}', f'{d_mm} mm + SlideBack', comment='Drawer box front to slide screw hole')
-    P('SlidePilotDia', '5 mm', comment='Slide screw holes in the box sides: 5 mm for Euro screws')
+    # the drawer member's holes are only about 4.7 mm wide (Dave's photos, 2027-01-01): a Euro screw doesn't pass
+    P('SlidePilotDia', '0.125 in', comment='Slide screw holes in the box sides: 1/8 in pilots for #8 pan-head screws')
     P('SlidePilotDepth', '0.375 in')
     mel = MATERIAL in ('melamine', 'mdf')          # slides go on with Euro screws
     P('CarcassSlidePilotDia', '5 mm',
@@ -1119,8 +1121,10 @@ def run(_context: str):
          '(the 1/2" box is too thin for 7 mm ones)', 'confirmat_small'),
         (n_drawers, f'{SLIDE_SPECS[SLIDES]["name"]}, {frac(b.ev("DrawerSlideLength") / inch)} (pair)',
          'one pair per drawer', SLIDE_SPECS[SLIDES]['key']),
-        (n_drawers * 12, 'Euro screws, 6.3 x 13 mm', 'drawer slides: 6 into the carcass and 6 into the box per drawer '
-         '(5 mm holes are drilled)', 'slide_screw_euro'),
+        (n_drawers * 6, 'Euro screws, 6.3 x 13 mm', 'drawer slides to the carcass, 6 per drawer (5 mm holes are '
+         'drilled)', 'slide_screw_euro'),
+        (n_drawers * 6, '#8 x 1/2" pan-head screws', 'drawer slides to the drawer boxes, 6 per drawer, in the upright '
+         'slots (1/8" holes are drilled)', 'slide_screw_box'),
         (leg_count(WIDTH) if LEGS else 0, 'Adjustable cabinet legs, set to 4" (95-137 mm)',
          'under the bottom panel, see the leg positions above', 'leg'),
         (leg_count(WIDTH) * 4 if LEGS else 0, 'Euro screws, 6.3 x 13 mm', 'legs to the bottom, 4 each (check the leg '

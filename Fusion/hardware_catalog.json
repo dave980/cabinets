@@ -205,8 +205,17 @@
         "code": "Lee Valley 01Z9003 or Blum 661.1300",
         "supplier": "Lee Valley, Richelieu",
         "pack": 100,
-        "check": "The one small screw for all the hardware: drawer slides, hinge mounting plates, hinge cups and leg plates. The CNC drills the 5 mm holes for the slides, plates and hinge cups (Blum 45/9.5 pattern).",
+        "check": "For the cabinet half of the drawer slides, hinge mounting plates, Blum hinge cups and leg plates, in 5 mm holes. Too big for the drawer half of the slides (holes about 4.7 mm).",
         "price": 10.0,
+        "price_note": "estimate"
+    },
+    "slide_screw_box": {
+        "item": "#8 x 1/2\" pan-head wood screws, drawer slides to the drawer boxes",
+        "code": "any #8 x 1/2 in pan head, not flat head",
+        "supplier": "any hardware store",
+        "pack": 100,
+        "check": "1/2 in is the longest that stays inside a 1/2 in box side. The slides' own 3.5 mm screws are loose in the 1/8 in holes.",
+        "price": 8.0,
         "price_note": "estimate"
     },
     "lazy_susan": {

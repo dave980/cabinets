@@ -363,8 +363,10 @@ def steps_for(built, names):
         heavy = v.get('slides') == 'heavy'
         steps.append(('Drawer slides', [],
                       'Separate each slide (press the release lever). Screw the cabinet members to the sides at '
-                      'the pre-drilled 5 mm holes and the drawer members to the box sides at theirs, with 6.3 x 13 mm '
-                      'Euro screws. Slide the boxes in and check they run.'
+                      'the pre-drilled 5 mm holes with 6.3 x 13 mm Euro screws, through the larger holes in the slide. '
+                      'Screw the drawer members to the box sides at the 1/8 in holes with #8 x 1/2 in pan-head '
+                      'screws, through the upright slots: snug them, set the height, then tighten. '
+                      'Slide the boxes in and check they run.'
                       + (' Heavy-duty slides: use all the screw holes.' if heavy else '')))
 
     fronts = pick(r'D\d+ Door', r'F\d+ False Front')
